@@ -1,0 +1,7 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "cd ../.. && pnpm install --frozen-lockfile",
+  "buildCommand": "cd ../.. && pnpm --filter @staketape/core build && pnpm --filter @staketape/sdk build && pnpm --filter @staketape/web exec vite build",
+  "outputDirectory": "dist"
+}
