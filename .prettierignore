@@ -1,0 +1,8 @@
+node_modules
+dist
+.next
+private
+pnpm-lock.yaml
+# recorded-from-reality fixtures stay byte-faithful
+**/test/fixtures
+**/vendor
