@@ -20,3 +20,8 @@ contracts/broadcast/
 coverage/
 *.log
 .DS_Store
+
+# hardhat
+packages/contracts/artifacts/
+packages/contracts/cache/
+packages/contracts/typechain-types/

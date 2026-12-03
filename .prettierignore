@@ -6,3 +6,4 @@ pnpm-lock.yaml
 # recorded-from-reality fixtures stay byte-faithful
 **/test/fixtures
 **/vendor
+**/fixtures
