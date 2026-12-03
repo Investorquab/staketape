@@ -62,13 +62,13 @@ the fact. The stake makes every call cost something, so the record is worth read
 
 ## TapeOut on X Layer
 
-| What                 | Where                                                                                                                |
-| -------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| TapeOut processor    | `0x73153e5fd2Acac604D49d6ca9fea27b750718F22` (factory processor #101)                                                |
-| Verdict circuit      | Circuit ID **9**, 226 NAND gates, 64 inputs, 1 output                                                                |
-| Tape-out transaction | [`0x8ad92cb1…`](https://www.oklink.com/xlayer/tx/0x8ad92cb1a83bc3425e7b056100673cf4e4a1dd50cbf10ac59cf94683fb3baaff) |
-| Staketape contract   | see [`deployments/xlayer.json`](packages/contracts/deployments/xlayer.json)                                          |
-| Netlist hash         | `0x5b297f171a29b6fa074e4b964aa2ae4d14725c9b78e21704c2740390084da772`                                                 |
+| What                    | Where                                                                                                                            |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| TapeOut processor       | `0x73153e5fd2Acac604D49d6ca9fea27b750718F22` (factory processor #101)                                                            |
+| Verdict circuit         | Circuit ID **9**, 226 NAND gates, 64 inputs, 1 output                                                                            |
+| Tape-out transaction    | [`0x8ad92cb1…`](https://www.oklink.com/xlayer/tx/0x8ad92cb1a83bc3425e7b056100673cf4e4a1dd50cbf10ac59cf94683fb3baaff)             |
+| Staketape contract (v2) | [`0x051fb2fea9384994f66e9a36778f9a7da64fc996`](https://www.oklink.com/xlayer/address/0x051fb2fea9384994f66e9a36778f9a7da64fc996) |
+| Netlist hash            | `0x5b297f171a29b6fa074e4b964aa2ae4d14725c9b78e21704c2740390084da772`                                                             |
 
 **The circuit.** `packages/core` compiles a 32-bit `a >= b` comparator to NAND gates: a ripple
 borrow chain of 7 gates per bit, with constant folding and structural hashing, 226 gates in

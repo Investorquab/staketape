@@ -3,11 +3,18 @@
   "processor": "0x73153e5fd2Acac604D49d6ca9fea27b750718F22",
   "circuitId": "9",
   "tapeoutTx": "0x8ad92cb1a83bc3425e7b056100673cf4e4a1dd50cbf10ac59cf94683fb3baaff",
-  "staketape": "0xced63278ea4b8c639d243e99d45766b53cd2fd70",
-  "deployTx": "0xce340575283733ec072ab2e9c9dd8aa311429e388ea1e22edfc135dc5d6e21ce",
-  "deployBlock": "77527495",
+  "staketape": "0x051fb2fea9384994f66e9a36778f9a7da64fc996",
+  "deployTx": "0x6ade49c572d7312e0c6e825e6209a324c5614c3ba317ecdaf178cc7809218f49",
+  "deployBlock": "77535979",
   "factory": "0x1f09DAeFA827f02CBb40967cc91b259763760761",
   "grace": "172800",
   "width": 32,
-  "netlistHash": "0x5b297f171a29b6fa074e4b964aa2ae4d14725c9b78e21704c2740390084da772"
+  "netlistHash": "0x5b297f171a29b6fa074e4b964aa2ae4d14725c9b78e21704c2740390084da772",
+  "v1": {
+    "staketape": "0xced63278ea4b8c639d243e99d45766b53cd2fd70",
+    "deployTx": "0xce340575283733ec072ab2e9c9dd8aa311429e388ea1e22edfc135dc5d6e21ce",
+    "deployBlock": "77527495"
+  },
+  "version": 2,
+  "judgeWindow": "10800"
 }

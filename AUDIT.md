@@ -120,6 +120,7 @@ ever return to the caller.
 
 ## Deployments
 
-v1 (`0xced63278ea4b8c639d243e99d45766b53cd2fd70`) is affected by finding 1. Its demo calls stay
-readable. v2 carries every fix above; its address is in
-[`packages/contracts/deployments/xlayer.json`](packages/contracts/deployments/xlayer.json).
+- **v2, live:** [`0x051fb2fea9384994f66e9a36778f9a7da64fc996`](https://www.oklink.com/xlayer/address/0x051fb2fea9384994f66e9a36778f9a7da64fc996),
+  judging window 3 hours, bound to the same circuit #9. Carries every fix above.
+- **v1, retired:** `0xced63278ea4b8c639d243e99d45766b53cd2fd70`, affected by finding 1. Its two
+  demo calls stay readable on X Layer and are settled there.
