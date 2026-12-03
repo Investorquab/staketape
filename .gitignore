@@ -26,3 +26,6 @@ packages/contracts/artifacts/
 packages/contracts/cache/
 packages/contracts/typechain-types/
 apps/web/dist/
+
+# video production brief, kept local
+video.md
