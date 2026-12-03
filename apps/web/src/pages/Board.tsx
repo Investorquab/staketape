@@ -1,4 +1,5 @@
-import { accuracy, DEPLOYMENT, encodeRule, PRESETS, type CallView } from '@staketape/sdk';
+import { accuracy, DEPLOYMENT, type CallView } from '@staketape/sdk';
+import { Arrow } from '../components/icons';
 import type { Board as BoardData } from '../lib/data';
 import {
   Addr,
@@ -38,52 +39,63 @@ export function CallRows({ calls, now }: { calls: CallView[]; now: number }) {
   );
 }
 
-/** A worked example for the hero when nothing has been judged yet. */
-const EXAMPLE = { ...PRESETS[0]!, ...encodeRule('>=', 478n), at: 0n };
-
 export function Board({ data }: { data: BoardData | null }) {
   const { address } = useWallet();
   const judged = data?.calls.find((c) => c.claim && c.measured !== null && c.state !== 'Void');
+  const staked = data?.records.reduce((a, r) => a + r.staked, 0n) ?? 0n;
+  const burned = data?.records.reduce((a, r) => a + r.burned, 0n) ?? 0n;
+  const open = data?.calls.filter((c) => c.state === 'Committed' || c.state === 'Revealed').length;
   return (
     <>
-      <section className="hero">
-        <h1>Calls you can't take back.</h1>
-        <p className="lede">
-          Seal a market call on X Layer with OKB behind it. When it's due, a TapeOut circuit reads
-          the number from the chain and decides. Right, and your stake comes back. Wrong or hidden,
-          and it burns. Every call stays on your record.
-        </p>
-        <div className="hero-actions">
-          <a className="button primary" href="#/new">
-            Make a call
-          </a>
-          <a className="button" href="#/circuit">
-            Check the circuit yourself
-          </a>
+      <div className="page-head">
+        <div>
+          <h1>The board</h1>
+          <p>Every call made on Staketape, straight from X Layer. Nothing can be removed.</p>
         </div>
-        <div className="hero-strip">
-          {judged?.claim ? (
-            <>
-              <p className="strip-caption">
-                Latest verdict, <a href={`#/call/${judged.id}`}>call #{judged.id}</a>:{' '}
-                {describeClaim(judged.claim).text}
-              </p>
-              <VerdictStrip
-                claim={judged.claim}
-                measured={judged.measured}
-                outcome={judged.state === 'Hit' ? 'hit' : 'miss'}
-              />
-            </>
-          ) : (
-            <>
-              <p className="strip-caption">
-                Example: "TapeOut has at least 478 processors", measured at 478.
-              </p>
-              <VerdictStrip claim={EXAMPLE} measured={478n} outcome="hit" />
-            </>
-          )}
+        <a className="button primary" href="#/new">
+          Make a call <Arrow />
+        </a>
+      </div>
+
+      <dl className="stats">
+        <div className="stat">
+          <dt>Calls</dt>
+          <dd>{data ? data.calls.length : '…'}</dd>
         </div>
-      </section>
+        <div className="stat">
+          <dt>Open now</dt>
+          <dd>{data ? open : '…'}</dd>
+        </div>
+        <div className="stat">
+          <dt>Staked</dt>
+          <dd>{data ? okb(staked) : '…'}</dd>
+        </div>
+        <div className="stat">
+          <dt>Burned</dt>
+          <dd>{data ? okb(burned) : '…'}</dd>
+        </div>
+      </dl>
+
+      {judged?.claim && (
+        <section
+          aria-labelledby="latest-h"
+          className="panel verdict-card"
+          style={{ marginBottom: '2.5rem' }}
+        >
+          <header>
+            <span id="latest-h">
+              Latest verdict, <a href={`#/call/${judged.id}`}>call #{judged.id}</a>:{' '}
+              {describeClaim(judged.claim).text}
+            </span>
+            <StatusBadge call={judged} now={data!.now} />
+          </header>
+          <VerdictStrip
+            claim={judged.claim}
+            measured={judged.measured}
+            outcome={judged.state === 'Hit' ? 'hit' : 'miss'}
+          />
+        </section>
+      )}
 
       <div className="columns">
         <div>
@@ -140,22 +152,30 @@ export function Board({ data }: { data: BoardData | null }) {
           </section>
         </div>
 
-        <aside className="side">
+        <aside className="side panel">
           <h2>How a call works</h2>
           <ol className="steps">
             <li>
-              <strong>Seal.</strong> You post a hash of your claim and lock a stake. Nobody can read
-              the claim, and you can't change it.
+              <span>
+                <strong>Seal.</strong> You post a hash of your claim and lock a stake. Nobody can
+                read the claim, and you can't change it.
+              </span>
             </li>
             <li>
-              <strong>Reveal.</strong> From the open time you have {Number(DEPLOYMENT.grace) / 3600}{' '}
-              hours to publish the claim. Miss the window and the stake burns, so hiding a bad call
-              costs as much as losing it.
+              <span>
+                <strong>Reveal.</strong> From the open time you have{' '}
+                {Number(DEPLOYMENT.grace) / 3600} hours to publish the claim. Miss the window and
+                the stake burns, so hiding a bad call costs as much as losing it.
+              </span>
             </li>
             <li>
-              <strong>Judge.</strong> After the measurement time anyone can trigger the verdict. The
-              contract reads the metric and asks TapeOut circuit #{DEPLOYMENT.circuitId.toString()}.
-              No person decides.
+              <span>
+                <strong>Judge.</strong> After the measurement time anyone can trigger the verdict.
+                The contract reads the metric and asks TapeOut circuit #
+                {DEPLOYMENT.circuitId.toString()}. No person decides.
+                {DEPLOYMENT.judgeWindow > 0n &&
+                  ` Judge within ${Number(DEPLOYMENT.judgeWindow) / 3600} hours, or the call counts as failed.`}
+              </span>
             </li>
           </ol>
           <p className="fine">

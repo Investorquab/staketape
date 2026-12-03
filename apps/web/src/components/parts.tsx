@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, type CSSProperties, type ReactNode } from 'react';
 import type { Address, WalletClient } from 'viem';
 import {
   DEPLOYMENT,
@@ -57,10 +57,15 @@ export function VerdictStrip({
   claim,
   measured,
   outcome,
+  play = true,
+  className = '',
 }: {
   claim: Claim;
   measured: bigint | null;
   outcome: 'hit' | 'miss' | 'void' | null;
+  /** Light the lamps one by one, least significant bit first (once, on mount). */
+  play?: boolean;
+  className?: string;
 }) {
   const w = DEPLOYMENT.width;
   const v = measured === null ? null : measured >> BigInt(claim.shift);
@@ -74,6 +79,7 @@ export function VerdictStrip({
         {[...Array(w).keys()].reverse().map((i) => (
           <i
             key={i}
+            style={{ '--i': i } as CSSProperties}
             className={x === null ? 'lamp unknown' : (x >> BigInt(i)) & 1n ? 'lamp on' : 'lamp'}
           />
         ))}
@@ -83,7 +89,7 @@ export function VerdictStrip({
   );
   const measuredLabel = 'measured' + (claim.shift ? ` ÷ 2^${claim.shift}` : '');
   return (
-    <figure className="strip">
+    <figure className={`strip ${play ? 'play' : ''} ${className}`}>
       {row(a, claim.atMost ? 'threshold' : measuredLabel)}
       {row(b, claim.atMost ? measuredLabel : 'threshold')}
       <div className="strip-out">
@@ -135,8 +141,12 @@ export function StatusBadge({ call, now }: { call: CallView; now: number }) {
       cls += ' sealed';
       break;
     case 'resolvable':
-      text = 'Ready to judge';
+      text = p.until ? `Judge now, window closes ${relTime(p.until, now)}` : 'Ready to judge';
       cls += ' due';
+      break;
+    case 'late':
+      text = 'Judging window passed';
+      cls += ' miss';
       break;
     case 'final':
       text = OUTCOME_WORD[p.outcome];

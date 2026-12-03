@@ -1,0 +1,763 @@
+<!doctype html>
+<!--
+  The landing page's explainer, as a scene driven by one function: render(t), t in seconds.
+  video/record.mjs steps t frame by frame and encodes public/explainer.mp4.
+  Open this file in a browser to preview it playing in real time.
+-->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>Staketape explainer</title>
+    <style>
+      @font-face {
+        font-family: 'Geist';
+        src: url('../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2')
+          format('woff2');
+        font-weight: 100 900;
+      }
+      @font-face {
+        font-family: 'Geist Mono';
+        src: url('../node_modules/@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2')
+          format('woff2');
+        font-weight: 100 900;
+      }
+      :root {
+        --bg: #07090d;
+        --panel: #0e131a;
+        --panel2: #141b25;
+        --line: rgba(255, 255, 255, 0.08);
+        --line2: rgba(255, 255, 255, 0.14);
+        --text: #e9eef3;
+        --muted: #8a96a5;
+        --amber: #f5b52e;
+        --hit: #34d17b;
+        --miss: #ff5d52;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      html,
+      body {
+        background: var(--bg);
+        overflow: hidden;
+      }
+      #stage {
+        position: relative;
+        width: 1280px;
+        height: 720px;
+        overflow: hidden;
+        font-family: 'Geist', system-ui, sans-serif;
+        color: var(--text);
+        background:
+          radial-gradient(900px 500px at 78% 40%, rgba(245, 181, 46, 0.07), transparent 70%),
+          var(--bg);
+      }
+      .mono {
+        font-family: 'Geist Mono', ui-monospace, monospace;
+      }
+      .abs {
+        position: absolute;
+      }
+      /* captions */
+      .cap {
+        position: absolute;
+        left: 72px;
+        top: 200px;
+        width: 420px;
+      }
+      .cap .n {
+        font: 500 15px 'Geist Mono';
+        color: var(--amber);
+        letter-spacing: 0.08em;
+      }
+      .cap h2 {
+        font-size: 64px;
+        font-weight: 600;
+        letter-spacing: -0.035em;
+        line-height: 1;
+        margin: 14px 0 22px;
+      }
+      .cap p {
+        font-size: 21px;
+        line-height: 1.45;
+        color: var(--muted);
+      }
+      .cap p b {
+        color: var(--text);
+        font-weight: 500;
+      }
+      /* the right-hand surface */
+      .card {
+        position: absolute;
+        left: 560px;
+        width: 640px;
+        background: linear-gradient(180deg, var(--panel2), var(--panel));
+        border: 1px solid var(--line2);
+        border-radius: 18px;
+        box-shadow:
+          0 30px 80px rgba(0, 0, 0, 0.55),
+          inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        overflow: hidden;
+      }
+      .card .head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 16px 22px;
+        border-bottom: 1px solid var(--line);
+        font-size: 15px;
+        color: var(--muted);
+      }
+      .dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--amber);
+        box-shadow: 0 0 12px var(--amber);
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 130px 1fr;
+        align-items: center;
+        padding: 15px 22px;
+        border-bottom: 1px solid var(--line);
+        font-size: 19px;
+      }
+      .row .k {
+        color: var(--muted);
+        font-size: 15px;
+      }
+      .caret {
+        display: inline-block;
+        width: 2px;
+        height: 20px;
+        background: var(--amber);
+        vertical-align: -3px;
+        margin-left: 2px;
+      }
+      .btn {
+        margin: 18px 22px 22px;
+        height: 52px;
+        border-radius: 12px;
+        background: var(--amber);
+        color: #1a1204;
+        font-weight: 600;
+        font-size: 18px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+      }
+      .hashbox {
+        padding: 22px;
+        font-size: 17px;
+        line-height: 1.55;
+        word-break: break-all;
+        color: var(--amber);
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 13px;
+        border-radius: 999px;
+        border: 1px solid var(--line2);
+        font-size: 15px;
+        color: var(--muted);
+      }
+      .lamps {
+        display: flex;
+        gap: 4px;
+      }
+      .lamp {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: #1c2430;
+        border: 1px solid rgba(255, 255, 255, 0.06);
+      }
+      .lamp.on {
+        background: var(--amber);
+        box-shadow: 0 0 10px rgba(245, 181, 46, 0.8);
+      }
+      .lamps .gap {
+        width: 8px;
+      }
+      .gate {
+        width: 14px;
+        height: 22px;
+        border-radius: 4px;
+        background: #19212c;
+        border: 1px solid rgba(255, 255, 255, 0.06);
+      }
+      .gate.on {
+        background: rgba(245, 181, 46, 0.35);
+        border-color: rgba(245, 181, 46, 0.7);
+      }
+      .gate.hot {
+        background: var(--amber);
+        box-shadow: 0 0 14px var(--amber);
+      }
+      .stamp {
+        border-radius: 14px;
+        padding: 16px 20px;
+        font-size: 20px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .badge {
+        font-size: 13px;
+        font-weight: 600;
+        padding: 4px 10px;
+        border-radius: 999px;
+      }
+      .b-hit {
+        color: var(--hit);
+        background: rgba(52, 209, 123, 0.12);
+      }
+      .b-miss {
+        color: var(--miss);
+        background: rgba(255, 93, 82, 0.12);
+      }
+      .b-seal {
+        color: var(--amber);
+        background: rgba(245, 181, 46, 0.12);
+      }
+      /* progress */
+      .prog {
+        position: absolute;
+        left: 72px;
+        right: 80px;
+        bottom: 44px;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+      }
+      .prog div {
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .prog i {
+        display: block;
+        height: 3px;
+        border-radius: 2px;
+        background: rgba(255, 255, 255, 0.1);
+        margin-bottom: 10px;
+        overflow: hidden;
+      }
+      .prog i b {
+        display: block;
+        height: 100%;
+        background: var(--amber);
+        transform-origin: left;
+      }
+      .brand {
+        position: absolute;
+        left: 72px;
+        top: 52px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+      .mark {
+        width: 26px;
+        height: 26px;
+        border-radius: 7px;
+        background: #f5b52e;
+        position: relative;
+      }
+      .mark::after {
+        content: '';
+        position: absolute;
+        inset: 8px;
+        border-radius: 50%;
+        background: #07090d;
+      }
+      .end {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 22px;
+        background: var(--bg);
+      }
+    </style>
+  </head>
+  <body>
+    <div id="stage">
+      <div class="brand"><span class="mark"></span>Staketape</div>
+      <div class="abs mono" style="right: 80px; top: 58px; font-size: 14px; color: var(--muted)">
+        X Layer · TapeOut circuit #9
+      </div>
+
+      <!-- captions -->
+      <div class="cap" id="cap1">
+        <div class="n">01 / SEAL</div>
+        <h2>Seal a call.</h2>
+        <p>
+          Say where a number on X Layer will be, and put <b>OKB behind it</b>. Only a hash goes on
+          chain. Nobody can read it, and you can't change it.
+        </p>
+      </div>
+      <div class="cap" id="cap2">
+        <div class="n">02 / REVEAL</div>
+        <h2>Reveal it.</h2>
+        <p>
+          At the open time you publish the claim. The contract checks it <b>against the hash</b>.
+          Hide a bad call and the stake burns anyway.
+        </p>
+      </div>
+      <div class="cap" id="cap3">
+        <div class="n">03 / JUDGE</div>
+        <h2>A circuit decides.</h2>
+        <p>
+          Anyone presses Judge. The contract reads the number and <b>TapeOut circuit #9</b>, 226
+          NAND gates, answers a ≥ b. No person decides.
+        </p>
+      </div>
+      <div class="cap" id="cap4">
+        <div class="n">04 / RECORD</div>
+        <h2>It stays.</h2>
+        <p>
+          Right, and the stake comes back. Wrong, and it burns. <b>Every call stays</b> on a record
+          nobody can edit.
+        </p>
+      </div>
+
+      <!-- scene 1: seal -->
+      <div class="card" id="s1" style="top: 150px">
+        <div class="head"><span class="dot"></span>New call</div>
+        <div id="form">
+          <div class="row"><span class="k">Metric</span><span id="f1"></span></div>
+          <div class="row"><span class="k">It will be</span><span id="f2"></span></div>
+          <div class="row"><span class="k">Measured at</span><span id="f3"></span></div>
+          <div class="row"><span class="k">Stake</span><span id="f4"></span></div>
+          <div class="btn" id="sealbtn">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.2"
+            >
+              <rect x="4" y="11" width="16" height="10" rx="2" />
+              <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+            </svg>
+            Seal call
+          </div>
+        </div>
+      </div>
+      <div class="card" id="s1b" style="top: 200px">
+        <div class="head" style="color: var(--text)">
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="#f5b52e"
+            stroke-width="2.2"
+          >
+            <rect x="4" y="11" width="16" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          </svg>
+          Call #12 is sealed
+          <span class="badge b-seal" style="margin-left: auto">0.01 OKB locked</span>
+        </div>
+        <div class="hashbox mono" id="hash"></div>
+        <div class="row" style="border-bottom: 0; border-top: 1px solid var(--line)">
+          <span class="k">On X Layer</span
+          ><span class="mono" style="font-size: 15px; color: var(--muted)"
+            >commit(hash, openTime) · tx 0x4be1…09c2</span
+          >
+        </div>
+      </div>
+
+      <!-- scene 2: reveal -->
+      <div class="abs" id="s2" style="left: 560px; top: 130px; width: 640px">
+        <div style="position: relative; height: 70px">
+          <div
+            class="abs"
+            style="
+              left: 10px;
+              right: 10px;
+              top: 14px;
+              height: 2px;
+              background: rgba(255, 255, 255, 0.1);
+            "
+          ></div>
+          <div
+            class="abs"
+            id="tl-fill"
+            style="left: 10px; top: 14px; height: 2px; background: var(--amber)"
+          ></div>
+          <div
+            class="abs"
+            id="tl-dot"
+            style="
+              top: 7px;
+              width: 16px;
+              height: 16px;
+              border-radius: 50%;
+              background: var(--amber);
+              box-shadow: 0 0 16px var(--amber);
+            "
+          ></div>
+          <div class="abs" style="left: 0; top: 38px; font-size: 14px; color: var(--muted)">
+            Sealed
+          </div>
+          <div class="abs" style="left: 290px; top: 38px; font-size: 14px; color: var(--muted)">
+            Open time
+          </div>
+          <div class="abs" style="right: 0; top: 38px; font-size: 14px; color: var(--muted)">
+            Measured
+          </div>
+        </div>
+        <div class="card" style="position: relative; left: 0; margin-top: 26px">
+          <div class="head">
+            <span class="dot"></span>Call #12 · <span id="s2state">sealed</span>
+          </div>
+          <div class="hashbox mono" id="decode" style="min-height: 140px; font-size: 19px"></div>
+          <div class="row" style="border-bottom: 0; border-top: 1px solid var(--line)" id="match">
+            <span class="k">Check</span>
+            <span style="color: var(--hit); display: flex; align-items: center; gap: 8px">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+              >
+                <path d="M5 12l5 5L20 7" />
+              </svg>
+              keccak256(claim, salt) matches the sealed hash
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <!-- scene 3: judge -->
+      <div class="card" id="s3" style="top: 110px">
+        <div class="head">
+          <span class="dot"></span>Judging call #12
+          <span class="mono" style="margin-left: auto; font-size: 13px">resolve(12)</span>
+        </div>
+        <div style="padding: 20px 22px 6px; display: flex; align-items: baseline; gap: 14px">
+          <span style="color: var(--muted); font-size: 15px">Read from X Layer</span>
+          <span class="mono" style="color: var(--muted); font-size: 14px">factory.cpuCount()</span>
+          <span
+            id="val"
+            class="mono"
+            style="margin-left: auto; font-size: 34px; font-weight: 600"
+          ></span>
+        </div>
+        <div style="padding: 10px 22px 0">
+          <div
+            style="
+              display: flex;
+              justify-content: space-between;
+              font-size: 13px;
+              color: var(--muted);
+              margin-bottom: 8px;
+            "
+          >
+            <span>a · measured</span><span class="mono" id="la"></span>
+          </div>
+          <div class="lamps" id="lampsA"></div>
+          <div
+            style="
+              display: flex;
+              justify-content: space-between;
+              font-size: 13px;
+              color: var(--muted);
+              margin: 14px 0 8px;
+            "
+          >
+            <span>b · threshold</span><span class="mono">500</span>
+          </div>
+          <div class="lamps" id="lampsB"></div>
+          <div
+            style="
+              display: flex;
+              justify-content: space-between;
+              font-size: 13px;
+              color: var(--muted);
+              margin: 18px 0 8px;
+            "
+          >
+            <span>226 NAND gates, borrow chain</span><span class="mono" id="gatecount"></span>
+          </div>
+          <div class="lamps" id="gates"></div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 16px; padding: 22px">
+          <span style="font-size: 15px; color: var(--muted)">Output</span>
+          <span
+            id="out"
+            style="
+              width: 30px;
+              height: 30px;
+              border-radius: 50%;
+              background: #1c2430;
+              display: grid;
+              place-items: center;
+              font: 600 15px 'Geist Mono';
+              color: #062012;
+            "
+          ></span>
+          <span class="mono" style="color: var(--muted); font-size: 14px">a ≥ b</span>
+          <div
+            class="stamp"
+            id="stamp"
+            style="
+              margin-left: auto;
+              background: rgba(52, 209, 123, 0.12);
+              color: var(--hit);
+              border: 1px solid rgba(52, 209, 123, 0.35);
+            "
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.6"
+            >
+              <path d="M5 12l5 5L20 7" />
+            </svg>
+            Held · stake returned
+          </div>
+        </div>
+      </div>
+
+      <!-- scene 4: record -->
+      <div class="card" id="s4" style="top: 120px">
+        <div class="head" style="color: var(--text)">
+          <span class="mono">0x9a3c…41e2</span>
+          <span style="margin-left: auto" class="pill">Track record</span>
+        </div>
+        <div
+          style="
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            border-bottom: 1px solid var(--line);
+          "
+        >
+          <div style="padding: 18px 22px">
+            <div style="font-size: 13px; color: var(--muted)">Held</div>
+            <div id="r1" style="font-size: 30px; font-weight: 600; margin-top: 4px"></div>
+          </div>
+          <div style="padding: 18px 22px">
+            <div style="font-size: 13px; color: var(--muted)">Failed</div>
+            <div style="font-size: 30px; font-weight: 600; margin-top: 4px">2</div>
+          </div>
+          <div style="padding: 18px 22px">
+            <div style="font-size: 13px; color: var(--muted)">Never revealed</div>
+            <div style="font-size: 30px; font-weight: 600; margin-top: 4px">0</div>
+          </div>
+          <div style="padding: 18px 22px">
+            <div style="font-size: 13px; color: var(--muted)">Accuracy</div>
+            <div
+              id="r4"
+              style="font-size: 30px; font-weight: 600; margin-top: 4px; color: var(--amber)"
+            ></div>
+          </div>
+        </div>
+        <div id="rows"></div>
+      </div>
+
+      <div class="prog" id="prog"></div>
+      <div class="end" id="end">
+        <div class="brand" style="position: static; font-size: 44px; gap: 18px">
+          <span class="mark" style="width: 46px; height: 46px; border-radius: 12px"></span>Staketape
+        </div>
+        <div style="font-size: 26px; color: var(--muted)">Market calls you can't take back.</div>
+        <div class="mono" style="font-size: 18px; color: var(--amber); margin-top: 8px">
+          staketapexlayer.vercel.app
+        </div>
+      </div>
+    </div>
+
+    <script>
+      const DURATION = 34;
+      const $ = (id) => document.getElementById(id);
+      const clamp = (x) => Math.max(0, Math.min(1, x));
+      const ease = (x) => 1 - Math.pow(1 - clamp(x), 3); // ease-out cubic
+      const inOut = (x) => {
+        x = clamp(x);
+        return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+      };
+      const seg = (t, a, b) => clamp((t - a) / (b - a));
+      /** Visible from a to b with a short fade and rise in, and a shorter fade out. */
+      function show(el, t, a, b, rise = 12) {
+        const i = ease(seg(t, a, a + 0.6));
+        const o = 1 - ease(seg(t, b - 0.35, b));
+        const v = Math.min(i, o);
+        el.style.opacity = v;
+        el.style.filter = `blur(${(1 - i) * 4}px)`;
+        el.style.transform = `translateY(${(1 - i) * rise - (1 - o) * 8}px)`;
+        el.style.visibility = v <= 0.001 ? 'hidden' : 'visible';
+        return v;
+      }
+      const type = (s, t, a, b) => s.slice(0, Math.round(s.length * seg(t, a, b)));
+      const caret = (on) => (on ? '<span class="caret"></span>' : '');
+
+      const HASH = '0x7c3f9a12e4b80d55c61f2a9e03b7d4c8a15e62f90bd3a7c4e81f5d206b9ce91a';
+      const CLAIM =
+        'TapeOut processors on X Layer\nwill be at least 500\nmeasured 10 Dec 2026, 12:00 UTC';
+      const A = 503,
+        B = 500,
+        W = 32;
+
+      // build lamp rows once
+      function lamps(id, n) {
+        const el = $(id);
+        for (let i = 0; i < n; i++) {
+          if (i && i % 8 === 0)
+            el.appendChild(Object.assign(document.createElement('span'), { className: 'gap' }));
+          el.appendChild(
+            Object.assign(document.createElement('span'), {
+              className: id === 'gates' ? 'gate' : 'lamp',
+            }),
+          );
+        }
+        return [...el.querySelectorAll(id === 'gates' ? '.gate' : '.lamp')];
+      }
+      const la = lamps('lampsA', W),
+        lb = lamps('lampsB', W),
+        gs = lamps('gates', W);
+      const bit = (v, i) => (v >> (W - 1 - i)) & 1; // displayed MSB first
+
+      const ROWS = [
+        ['#12', 'TapeOut processors ≥ 500', 'Held', 'b-hit'],
+        ['#9', 'USDT supply ≥ 1.2B', 'Held', 'b-hit'],
+        ['#7', 'Staketape calls ≥ 40', 'Failed', 'b-miss'],
+        ['#4', 'WOKB balance of 0x51…e0 ≤ 900', 'Held', 'b-hit'],
+      ];
+      $('rows').innerHTML = ROWS.map(
+        (r) =>
+          `<div class="row" style="grid-template-columns: 60px 1fr auto"><span class="mono k">${r[0]}</span><span style="font-size:17px">${r[1]}</span><span class="badge ${r[3]}">${r[2]}</span></div>`,
+      ).join('');
+      const rowEls = [...$('rows').children];
+
+      $('prog').innerHTML = ['Seal', 'Reveal', 'Judge', 'Record']
+        .map((l) => `<div><i><b></b></i>${l}</div>`)
+        .join('');
+      const bars = [...$('prog').querySelectorAll('b')];
+      const SCENES = [
+        [0, 8],
+        [8, 15],
+        [15, 26.5],
+        [26.5, 32],
+      ];
+
+      function render(t) {
+        t = ((t % DURATION) + DURATION) % DURATION;
+        // captions and progress
+        SCENES.forEach(([a, b], i) => {
+          show($('cap' + (i + 1)), t, a + 0.1, b, 12);
+          bars[i].style.transform = `scaleX(${seg(t, a, b)})`;
+        });
+
+        // 1. seal
+        show($('s1'), t, 0.2, 5.6);
+        const typing = (s, a, b, id) => {
+          $(id).innerHTML = type(s, t, a, b) + caret(t >= a && t < b + 0.25);
+        };
+        typing('TapeOut processors on X Layer', 0.8, 2.1, 'f1');
+        typing('at least 500', 2.3, 3.0, 'f2');
+        typing('10 Dec 2026, 12:00 UTC', 3.2, 4.0, 'f3');
+        typing('0.01 OKB', 4.2, 4.6, 'f4');
+        const press = t > 4.95 && t < 5.15 ? 0.96 : 1;
+        $('sealbtn').style.transform = `scale(${press})`;
+        $('s1').style.filter = `blur(${seg(t, 5.2, 5.6) * 8}px)`;
+        show($('s1b'), t, 5.6, 8.0);
+        $('hash').textContent = HASH.slice(0, Math.round(HASH.length * seg(t, 5.8, 6.8)));
+
+        // 2. reveal
+        show($('s2'), t, 8.1, 15.0);
+        const p = inOut(seg(t, 8.6, 9.8)) * 0.5;
+        $('tl-fill').style.width = `${p * 620}px`;
+        $('tl-dot').style.left = `${2 + p * 620}px`;
+        const d = seg(t, 10.0, 12.0);
+        const chars = '0123456789abcdef';
+        let out = '';
+        for (let i = 0; i < CLAIM.length; i++) {
+          const c = CLAIM[i];
+          if (c === '\n') {
+            out += '\n';
+            continue;
+          }
+          if (i / CLAIM.length < d) out += c;
+          else
+            out += t < 10 ? HASH[(i + 2) % HASH.length] : chars[(i * 7 + Math.floor(t * 20)) % 16];
+        }
+        $('decode').textContent = out;
+        $('decode').style.whiteSpace = 'pre-wrap';
+        $('decode').style.color = d >= 1 ? 'var(--text)' : 'var(--amber)';
+        $('decode').style.fontFamily = d >= 1 ? 'Geist' : '';
+        $('decode').style.fontSize = d >= 1 ? '24px' : '19px';
+        $('s2state').textContent = d >= 1 ? 'revealed' : t > 9.8 ? 'open, revealing' : 'sealed';
+        const m = ease(seg(t, 12.3, 12.9));
+        $('match').style.opacity = m;
+
+        // 3. judge
+        show($('s3'), t, 15.1, 26.4);
+        const v = Math.round(479 + (A - 479) * ease(seg(t, 15.8, 17.0)));
+        $('val').textContent = String(v);
+        $('la').textContent = String(t > 17 ? A : v);
+        const lit = seg(t, 17.2, 19.2) * W; // light LSB first (right to left)
+        la.forEach((el, i) => el.classList.toggle('on', W - 1 - i < lit && bit(A, i) === 1));
+        lb.forEach((el, i) => el.classList.toggle('on', W - 1 - i < lit && bit(B, i) === 1));
+        const g = seg(t, 19.6, 22.6) * W; // borrow ripples from LSB
+        gs.forEach((el, i) => {
+          const k = W - 1 - i;
+          el.classList.toggle('on', k < Math.floor(g));
+          el.classList.toggle('hot', k === Math.floor(g) && g < W);
+        });
+        $('gatecount').textContent = `${Math.round(226 * seg(t, 19.6, 22.6))} / 226`;
+        const o = t >= 22.8;
+        $('out').style.background = o ? 'var(--hit)' : '#1c2430';
+        $('out').style.boxShadow = o ? '0 0 18px var(--hit)' : 'none';
+        $('out').textContent = o ? '1' : '';
+        const st = ease(seg(t, 23.3, 23.8));
+        $('stamp').style.opacity = st;
+        $('stamp').style.transform = `scale(${0.96 + 0.04 * st})`;
+
+        // 4. record
+        show($('s4'), t, 26.6, 31.4);
+        $('r1').textContent = t < 27.6 ? '7' : '8';
+        $('r4').textContent = `${Math.round(78 + 2 * ease(seg(t, 27.6, 28.6)))}%`;
+        rowEls.forEach((el, i) => {
+          const e = ease(seg(t, 27.0 + i * 0.1, 27.3 + i * 0.1));
+          el.style.opacity = e;
+          el.style.transform = `translateY(${(1 - e) * 12}px)`;
+        });
+
+        // end card, then back to black for the loop
+        const e1 = ease(seg(t, 31.4, 32.0));
+        const e2 = 1 - seg(t, 33.4, 34);
+        $('end').style.opacity = Math.min(e1, e2);
+      }
+      window.render = render;
+      window.DURATION = DURATION;
+      if (!navigator.webdriver) {
+        const t0 = performance.now();
+        const loop = () => {
+          render((performance.now() - t0) / 1000);
+          requestAnimationFrame(loop);
+        };
+        document.fonts.ready.then(loop);
+      } else render(0);
+    </script>
+  </body>
+</html>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 import { readCalls, readRecords, score, type CallView, type RecordView } from '@staketape/sdk';
 import { pub } from './wallet';
 
@@ -45,18 +46,36 @@ export function useNow() {
   );
 }
 
-/** Minimal hash router: "#/call/3" → ["call", "3"]. */
+const parse = () => location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
+
+/**
+ * Minimal hash router: "#/call/3" -> ["call", "3"]. Route changes run inside a view
+ * transition where the browser has one, so pages cross-fade instead of jumping.
+ */
 export function useRoute(): string[] {
-  const get = () => location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
-  const hash = useSyncExternalStore(
-    (cb) => {
-      addEventListener('hashchange', cb);
-      return () => removeEventListener('hashchange', cb);
-    },
-    () => location.hash,
-  );
-  void hash;
-  return get();
+  const [route, setRoute] = useState(parse);
+  useEffect(() => {
+    const on = () => {
+      const next = parse();
+      // "#/board" is a page; "#how" is a section of the landing page (no transition, no jump).
+      const isPage = location.hash === '' || location.hash.startsWith('#/');
+      const swap = () => {
+        flushSync(() => setRoute(next));
+        if (isPage) scrollTo({ top: 0, behavior: 'instant' });
+      };
+      const doc = document as Document & { startViewTransition?: (cb: () => void) => unknown };
+      if (
+        isPage &&
+        doc.startViewTransition &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches
+      )
+        doc.startViewTransition(swap);
+      else swap();
+    };
+    addEventListener('hashchange', on);
+    return () => removeEventListener('hashchange', on);
+  }, []);
+  return route;
 }
 
 export function relTime(t: number, now: number): string {

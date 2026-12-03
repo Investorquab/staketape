@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   DEPLOYMENT,
   explorerAddress,
   formatUnits,
   phaseOf,
   readMetric,
+  readSealedValue,
   recheck,
   type CallView,
 } from '@staketape/sdk';
@@ -35,7 +36,7 @@ export function CallPage({
   if (!call)
     return (
       <p className="empty">
-        There is no call #{id}. <a href="#/">See all calls.</a>
+        There is no call #{id}. <a href="#/board">See all calls.</a>
       </p>
     );
   return <CallDetail call={call} now={data.now} reload={reload} />;
@@ -49,6 +50,22 @@ function CallDetail({ call, now, reload }: { call: CallView; now: number; reload
   const phase = phaseOf(call, now);
   const secret = secretFor(call.commitHash);
   const desc = call.claim ? describeClaim(call.claim) : null;
+  const [sealedValue, setSealedValue] = useState<bigint | null>(null);
+  useEffect(() => {
+    let live = true;
+    readSealedValue(pub, call).then(
+      (v) => live && setSealedValue(v),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [call]);
+  const fmt = (v: bigint) =>
+    desc?.metric ? `${formatUnits(v, desc.metric.decimals)} ${desc.metric.unit}` : v.toString();
+  // A balance of the caller's own address is a number the caller can move themselves.
+  const selfControlled =
+    !!call.claim && call.claim.data.toLowerCase().includes(call.caller.slice(2).toLowerCase());
   const outcome =
     call.state === 'Hit'
       ? 'hit'
@@ -96,7 +113,7 @@ function CallDetail({ call, now, reload }: { call: CallView; now: number; reload
   return (
     <article className="call">
       <p className="crumbs">
-        <a href="#/">All calls</a>
+        <a href="#/board">All calls</a>
       </p>
       <h1>
         Call #{call.id}: {desc ? desc.text : 'sealed'}
@@ -105,6 +122,12 @@ function CallDetail({ call, now, reload }: { call: CallView; now: number; reload
         <StatusBadge call={call} now={now} />
       </p>
 
+      {selfControlled && (
+        <p className="warning">
+          This call reads a balance of the caller's own address. The caller can move that number
+          themselves, so this verdict says little about their judgement.
+        </p>
+      )}
       {desc && !desc.metric && (
         <p className="warning">
           This call reads a custom contract, not a known metric. Whoever deployed that contract
@@ -165,6 +188,12 @@ function CallDetail({ call, now, reload }: { call: CallView; now: number; reload
               </dd>
               <dt>Call data</dt>
               <dd className="mono wrap">{call.claim.data}</dd>
+            </>
+          )}
+          {sealedValue !== null && (
+            <>
+              <dt>Value when sealed</dt>
+              <dd>{fmt(sealedValue)}</dd>
             </>
           )}
           {call.measured !== null && call.measuredAt !== null && (
@@ -230,6 +259,29 @@ function CallDetail({ call, now, reload }: { call: CallView; now: number; reload
         )}
         {phase.kind === 'measuring' && (
           <p>The number is read at {dateTime(phase.at)}. Anyone can trigger the verdict then.</p>
+        )}
+        {phase.kind === 'resolvable' && phase.until && (
+          <p>
+            Judge it {relTime(phase.until, now)} at the latest. After that the call can only count
+            as failed, so nobody gains by waiting for the number to move.
+          </p>
+        )}
+        {phase.kind === 'late' && (
+          <>
+            <p>
+              Nobody judged this call within {Number(DEPLOYMENT.judgeWindow) / 3600} hours of its
+              measurement time, so judging it now records a failure and burns the stake.
+            </p>
+            <button
+              className="button"
+              disabled={!!busy}
+              onClick={() =>
+                act('resolve', () => resolveCall(wallet!, call.id), 'Recorded as failed.')
+              }
+            >
+              {busy === 'resolve' ? 'Sending…' : 'Record it as failed'}
+            </button>
+          </>
         )}
         {phase.kind === 'resolvable' && (
           <button

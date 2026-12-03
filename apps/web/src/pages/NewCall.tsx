@@ -90,6 +90,10 @@ export function NewCall() {
     const t = Math.floor(Date.now() / 1000);
     if (!(open > t + 60)) return { error: 'The open time must be at least a minute from now.' };
     if (!(at > t + 60)) return { error: 'The measurement time must be in the future.' };
+    if (open > at)
+      return {
+        error: 'The reveal must open before the measurement time, or the call cannot be judged.',
+      };
     if (at > t + 365 * 86400 || open > t + 365 * 86400)
       return { error: 'Keep both times within a year.' };
     let stakeWei: bigint;
@@ -179,7 +183,7 @@ export function NewCall() {
         Pick a number that lives on X Layer, say where it will be, and put OKB behind it. The claim
         stays sealed until the open time.
       </p>
-      <form className="form" onSubmit={submit}>
+      <form className="form panel" onSubmit={submit}>
         <label>
           What are you calling?
           <select value={kind} onChange={(e) => setKind(e.target.value)}>
@@ -208,6 +212,14 @@ export function NewCall() {
             />
           </label>
         )}
+        {address &&
+          metric &&
+          metric.data.toLowerCase().includes(address.slice(2).toLowerCase()) && (
+            <p className="warning">
+              This is your own balance, which you can move yourself. The call will be marked as one
+              you control.
+            </p>
+          )}
         {metric && (
           <p className="hint">
             Right now:{' '}
@@ -241,6 +253,12 @@ export function NewCall() {
             value={measureAt}
             onChange={(e) => setMeasureAt(e.target.value)}
           />
+          {DEPLOYMENT.judgeWindow > 0n && (
+            <span className="hint">
+              Pick a time you can be around: the call must be judged within{' '}
+              {Number(DEPLOYMENT.judgeWindow) / 3600} hours of it. Anyone can press Judge.
+            </span>
+          )}
         </label>
         <label>
           Reveal opens at

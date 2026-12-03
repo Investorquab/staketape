@@ -116,7 +116,7 @@ export function CallerPage({ addr, data }: { addr: string; data: Board | null })
   return (
     <article>
       <p className="crumbs">
-        <a href="#/">All callers</a>
+        <a href="#/board">All callers</a>
       </p>
       <h1 className="mono addr-title">{addr}</h1>
       {r ? (
