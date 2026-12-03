@@ -10,6 +10,8 @@ const config: HardhatUserConfig = {
     settings: { optimizer: { enabled: true, runs: 200 }, evmVersion: 'paris' },
   },
   networks: {
+    // Lets the X Layer mainnet fork used by test/fork.test.ts execute at the fork block.
+    hardhat: { chains: { 196: { hardforkHistory: { cancun: 0 } } } },
     xlayer: { url: process.env.XLAYER_RPC ?? 'https://rpc.xlayer.tech', chainId: 196 },
   },
 };

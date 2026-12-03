@@ -5,6 +5,8 @@ pragma solidity 0.8.28;
 interface ITapeOutProcessor {
     function eval(uint256 id, bytes calldata inputs) external view returns (bytes memory);
 
+    function netlist(uint256 id) external view returns (bytes memory);
+
     function circuitInfo(uint256 id)
         external
         view
@@ -22,9 +24,11 @@ interface ITapeOutFactory {
  *
  * A caller commits to a hidden claim and locks a stake. At the open time the claim is
  * revealed. At the claim's measurement time anyone can resolve it: the contract reads a
- * number from any contract on this chain (a `uint256` view call) and feeds it to a TapeOut
- * verdict circuit, an immutable NAND netlist whose single output says whether the claim
- * held. Nobody, including this contract's deployer, decides the outcome.
+ * number from any contract on this chain (a `uint256` view call) and feeds it, with the
+ * claim's threshold, to ONE fixed TapeOut verdict circuit: an immutable NAND netlist that
+ * computes `a >= b`. The circuit is chosen at deployment and its netlist hash is checked
+ * on-chain, so anyone can recompile it and confirm the rule. Nobody, including this
+ * contract's deployer, decides an outcome.
  *
  * - Hit: the stake becomes withdrawable again.
  * - Miss: the stake is burned.
@@ -42,8 +46,9 @@ contract Staketape {
     struct Claim {
         address target; // contract whose view function is the metric
         bytes data; // calldata for that view function; must return a uint256
-        address processor; // TapeOut processor holding the verdict circuit
-        uint256 circuitId; // verdict circuit: nIn = value width, nOut = 1, no latches
+        uint8 shift; // measured value = returned value >> shift (scales big token amounts)
+        bool atMost; // false: value >= threshold; true: value <= threshold
+        uint256 threshold; // must fit the circuit's operand width
         uint64 at; // measurement time: resolvable from this timestamp on
     }
 
@@ -92,6 +97,12 @@ contract Staketape {
     ITapeOutFactory public immutable factory;
     /// @notice After the open time, how long the caller has to reveal.
     uint64 public immutable grace;
+    /// @notice The verdict circuit: a TapeOut circuit computing `a >= b` on two `width`-bit inputs.
+    ITapeOutProcessor public immutable processor;
+    uint256 public immutable circuitId;
+    uint32 public immutable width;
+    /// @notice keccak256 of the circuit's netlist, checked at deployment against the processor.
+    bytes32 public immutable netlistHash;
 
     // ---------------------------------------------------------------- storage
 
@@ -114,8 +125,9 @@ contract Staketape {
         uint256 indexed id,
         address indexed target,
         bytes data,
-        address processor,
-        uint256 circuitId,
+        uint8 shift,
+        bool atMost,
+        uint256 threshold,
         uint64 at
     );
     event Resolved(uint256 indexed id, State outcome, uint256 measured, uint64 measuredAt);
@@ -135,13 +147,28 @@ contract Staketape {
     error BadMeasurementTime();
     error NotACPU();
     error BadCircuit();
+    error BadThreshold();
     error TooEarly();
     error NothingToWithdraw();
     error TransferFailed();
 
-    constructor(ITapeOutFactory factory_, uint64 grace_) {
+    constructor(
+        ITapeOutFactory factory_,
+        uint64 grace_,
+        ITapeOutProcessor processor_,
+        uint256 circuitId_,
+        bytes32 netlistHash_
+    ) {
+        if (!factory_.isCPU(address(processor_))) revert NotACPU();
+        (uint32 nIn, uint32 nOut, uint32 nState, ) = processor_.circuitInfo(circuitId_);
+        if (nIn == 0 || nIn % 2 != 0 || nIn > 256 || nOut != 1 || nState != 0) revert BadCircuit();
+        if (keccak256(processor_.netlist(circuitId_)) != netlistHash_) revert BadCircuit();
         factory = factory_;
         grace = grace_;
+        processor = processor_;
+        circuitId = circuitId_;
+        width = nIn / 2;
+        netlistHash = netlistHash_;
     }
 
     // ---------------------------------------------------------------- views
@@ -160,8 +187,9 @@ contract Staketape {
                     caller,
                     c.target,
                     keccak256(c.data),
-                    c.processor,
-                    c.circuitId,
+                    c.shift,
+                    c.atMost,
+                    c.threshold,
                     c.at,
                     salt
                 )
@@ -217,15 +245,11 @@ contract Staketape {
         // A call predicts the future: it must be measured after it was made.
         if (c.at <= k.committedAt || c.at > uint256(k.committedAt) + MAX_HORIZON)
             revert BadMeasurementTime();
-        if (!factory.isCPU(c.processor)) revert NotACPU();
-        (uint32 nIn, uint32 nOut, uint32 nState, ) = ITapeOutProcessor(c.processor).circuitInfo(
-            c.circuitId
-        );
-        if (nIn == 0 || nIn > 256 || nOut != 1 || nState != 0) revert BadCircuit();
+        if (c.threshold >> width != 0) revert BadThreshold();
 
         k.state = State.Revealed;
         _claims[id] = c;
-        emit Revealed(id, c.target, c.data, c.processor, c.circuitId, c.at);
+        emit Revealed(id, c.target, c.data, c.shift, c.atMost, c.threshold, c.at);
     }
 
     /// @notice Measure and judge a revealed claim. Callable by anyone once `at` has passed.
@@ -235,17 +259,16 @@ contract Staketape {
         Claim storage c = _claims[id];
         if (block.timestamp < c.at) revert TooEarly();
 
-        (bool known, uint256 value) = _measure(c.target, c.data);
+        (bool known, uint256 raw) = _measure(c.target, c.data);
+        uint256 value = raw >> c.shift;
         outcome = State.Void;
-        if (known) {
-            (uint32 nIn, , , ) = ITapeOutProcessor(c.processor).circuitInfo(c.circuitId);
-            if (nIn == 256 || value >> nIn == 0) {
-                try ITapeOutProcessor(c.processor).eval(c.circuitId, _pack(value, nIn)) returns (
-                    bytes memory out
-                ) {
-                    if (out.length > 0) outcome = (uint8(out[0]) & 1) == 1 ? State.Hit : State.Miss;
-                } catch {}
-            }
+        if (known && value >> width == 0) {
+            bytes memory inputs = c.atMost
+                ? _pack(c.threshold, value, width) // threshold >= value
+                : _pack(value, c.threshold, width); // value >= threshold
+            try processor.eval(circuitId, inputs) returns (bytes memory out) {
+                if (out.length > 0) outcome = (uint8(out[0]) & 1) == 1 ? State.Hit : State.Miss;
+            } catch {}
         }
 
         k.state = outcome;
@@ -310,11 +333,13 @@ contract Staketape {
         return (true, abi.decode(ret, (uint256)));
     }
 
-    /// @dev Pack `width` bits of `value`, least-significant bit first (TAP-02 packing).
-    function _pack(uint256 value, uint32 width) internal pure returns (bytes memory out) {
-        out = new bytes((uint256(width) + 7) / 8);
-        for (uint256 i = 0; i < out.length; i++) out[i] = bytes1(uint8(value >> (8 * i)));
-        uint256 extra = out.length * 8 - width; // clear bits above `width` (already 0 when value fits)
-        if (extra > 0) out[out.length - 1] &= bytes1(uint8(0xff >> extra));
+    /// @dev Circuit inputs: `a` in bits 0..w-1, then `b` in bits w..2w-1, LSB first (TAP-02
+    /// packing). Both must already fit in `w` bits.
+    function _pack(uint256 a, uint256 b, uint32 w) internal pure returns (bytes memory out) {
+        out = new bytes((2 * uint256(w) + 7) / 8);
+        for (uint256 i = 0; i < w; i++) {
+            if ((a >> i) & 1 == 1) out[i >> 3] |= bytes1(uint8(1 << (i & 7)));
+            if ((b >> i) & 1 == 1) out[(w + i) >> 3] |= bytes1(uint8(1 << ((w + i) & 7)));
+        }
     }
 }

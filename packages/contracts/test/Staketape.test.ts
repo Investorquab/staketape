@@ -11,7 +11,7 @@ import {
   type Address,
   type Hex,
 } from 'viem';
-import circuits from './fixtures/circuits.json';
+import ge32 from './fixtures/ge32.json';
 
 const GRACE = 86400n;
 const BURN = '0x000000000000000000000000000000000000dEaD';
@@ -31,8 +31,9 @@ enum S {
 interface Claim {
   target: Address;
   data: Hex;
-  processor: Address;
-  circuitId: bigint;
+  shift: number;
+  atMost: boolean;
+  threshold: bigint;
   at: bigint;
 }
 
@@ -46,7 +47,8 @@ function hashClaim(chainId: number, st: Address, caller: Address, c: Claim, salt
         { type: 'address' },
         { type: 'address' },
         { type: 'bytes32' },
-        { type: 'address' },
+        { type: 'uint8' },
+        { type: 'bool' },
         { type: 'uint256' },
         { type: 'uint64' },
         { type: 'bytes32' },
@@ -57,8 +59,9 @@ function hashClaim(chainId: number, st: Address, caller: Address, c: Claim, salt
         caller,
         c.target,
         keccak256(c.data),
-        c.processor,
-        c.circuitId,
+        c.shift,
+        c.atMost,
+        c.threshold,
         c.at,
         salt,
       ],
@@ -85,15 +88,17 @@ async function setup() {
   const factory = await hre.viem.deployContract('MockFactory');
   await factory.write.setCPU([proc.address, true]);
   const metric = await hre.viem.deployContract('MockMetric');
-  const st = await hre.viem.deployContract('Staketape', [factory.address, GRACE]);
-  const ids: bigint[] = [];
-  for (const c of circuits) {
-    const next = await proc.read.nextId();
-    await proc.write.tapeout([c.netlist as Hex, c.nIn, 1]);
-    ids.push(next);
-  }
+  const cid = await proc.read.nextId();
+  await proc.write.tapeout([ge32.netlist as Hex, ge32.nIn, 1]);
+  const st = await hre.viem.deployContract('Staketape', [
+    factory.address,
+    GRACE,
+    proc.address,
+    cid,
+    keccak256(ge32.netlist as Hex),
+  ]);
   const chainId = await pub.getChainId();
-  return { alice: alice!, bob: bob!, pub, proc, factory, metric, st, ids, chainId };
+  return { alice: alice!, bob: bob!, pub, proc, factory, metric, st, cid, chainId };
 }
 
 type Ctx = Awaited<ReturnType<typeof setup>>;
@@ -101,14 +106,23 @@ type Ctx = Awaited<ReturnType<typeof setup>>;
 /** Commit a claim from `alice` and return everything needed to reveal it. */
 async function commitClaim(
   ctx: Ctx,
-  opts: { circuit?: number; stake?: bigint; openIn?: bigint; atIn?: bigint; data?: Hex } = {},
+  opts: {
+    threshold?: bigint;
+    atMost?: boolean;
+    shift?: number;
+    stake?: bigint;
+    openIn?: bigint;
+    atIn?: bigint;
+    data?: Hex;
+  } = {},
 ) {
   const now = BigInt(await time.latest());
   const claim: Claim = {
     target: ctx.metric.address,
     data: opts.data ?? READ,
-    processor: ctx.proc.address,
-    circuitId: ctx.ids[opts.circuit ?? 0]!,
+    shift: opts.shift ?? 0,
+    atMost: opts.atMost ?? false,
+    threshold: opts.threshold ?? 5000n,
     at: now + (opts.atIn ?? 3600n),
   };
   const s = salt(Math.floor(Math.random() * 1e9));
@@ -190,7 +204,7 @@ describe('Staketape', () => {
     const c = await commitClaim(ctx);
     await time.increaseTo(c.openTime);
     await expectRevert(ctx.st.write.reveal([c.id, c.claim, salt(1)]), 'HashMismatch');
-    const other = { ...c.claim, circuitId: ctx.ids[1]! };
+    const other = { ...c.claim, threshold: 4999n };
     await expectRevert(ctx.st.write.reveal([c.id, other, c.salt]), 'HashMismatch');
   });
 
@@ -205,20 +219,56 @@ describe('Staketape', () => {
     await expectRevert(ctx.st.write.reveal([bobId, c.claim, c.salt]), 'HashMismatch');
   });
 
-  it('rejects a processor that is not a genuine TapeOut CPU', async () => {
+  it('deployment rejects a non-TapeOut processor, a latch circuit, or a different netlist', async () => {
     const ctx = await setup();
+    const h = keccak256(ge32.netlist as Hex);
     await ctx.factory.write.setCPU([ctx.proc.address, false]);
-    const c = await commitClaim(ctx);
-    await time.increaseTo(c.openTime);
-    await expectRevert(ctx.st.write.reveal([c.id, c.claim, c.salt]), 'NotACPU');
+    await expectRevert(
+      hre.viem.deployContract('Staketape', [
+        ctx.factory.address,
+        GRACE,
+        ctx.proc.address,
+        ctx.cid,
+        h,
+      ]),
+      'NotACPU',
+    );
+    await ctx.factory.write.setCPU([ctx.proc.address, true]);
+    await expectRevert(
+      hre.viem.deployContract('Staketape', [
+        ctx.factory.address,
+        GRACE,
+        ctx.proc.address,
+        ctx.cid,
+        keccak256('0x00'),
+      ]),
+      'BadCircuit',
+    );
+    await ctx.proc.write.setState([ctx.cid, 1]);
+    await expectRevert(
+      hre.viem.deployContract('Staketape', [
+        ctx.factory.address,
+        GRACE,
+        ctx.proc.address,
+        ctx.cid,
+        h,
+      ]),
+      'BadCircuit',
+    );
   });
 
-  it('rejects circuits with latches', async () => {
+  it('exposes the verdict circuit for public verification', async () => {
     const ctx = await setup();
-    await ctx.proc.write.setState([ctx.ids[0]!, 1]);
-    const c = await commitClaim(ctx);
+    expect(await ctx.st.read.width()).to.equal(32);
+    expect(await ctx.st.read.netlistHash()).to.equal(keccak256(ge32.netlist as Hex));
+    expect((await ctx.st.read.processor()).toLowerCase()).to.equal(ctx.proc.address.toLowerCase());
+  });
+
+  it('rejects a threshold wider than the circuit at reveal', async () => {
+    const ctx = await setup();
+    const c = await commitClaim(ctx, { threshold: 1n << 32n });
     await time.increaseTo(c.openTime);
-    await expectRevert(ctx.st.write.reveal([c.id, c.claim, c.salt]), 'BadCircuit');
+    await expectRevert(ctx.st.write.reveal([c.id, c.claim, c.salt]), 'BadThreshold');
   });
 
   it('rejects measurement times not after the commit', async () => {
@@ -256,10 +306,10 @@ describe('Staketape', () => {
 
   it('a value too wide for the circuit voids the call', async () => {
     const ctx = await setup();
-    const c = await commitClaim(ctx, { circuit: 1 }); // 8-bit rule
+    const c = await commitClaim(ctx);
     await time.increaseTo(c.openTime);
     await ctx.st.write.reveal([c.id, c.claim, c.salt]);
-    await ctx.metric.write.set([256n]);
+    await ctx.metric.write.set([1n << 32n]);
     await time.increaseTo(c.claim.at);
     await ctx.st.write.resolve([c.id]);
     expect((await ctx.st.read.getCall([c.id])).state).to.equal(S.Void);
@@ -272,8 +322,9 @@ describe('Staketape', () => {
     const claim: Claim = {
       target: ctx.metric.address,
       data: READ,
-      processor: ctx.proc.address,
-      circuitId: ctx.ids[0]!,
+      shift: 0,
+      atMost: false,
+      threshold: 5000n,
       at: now + 3600n,
     };
     const h = hashClaim(ctx.chainId, ctx.st.address, rc.address, claim, salt(7));
@@ -298,36 +349,33 @@ describe('Staketape', () => {
     await expectRevert(ctx.st.write.resolve([99n]), 'UnknownCall');
   });
 
-  it('verdicts match the rule for every fixture circuit (fuzzed values)', async () => {
+  it('verdicts match the rule (>= and <=, with shift; edges + fuzz)', async () => {
     const ctx = await setup();
-    const cmp = (op: string, v: bigint, t: bigint) =>
-      op === '>='
-        ? v >= t
-        : op === '<'
-          ? v < t
-          : op === '=='
-            ? v === t
-            : op === '>'
-              ? v > t
-              : op === '<='
-                ? v <= t
-                : false;
-    for (let k = 0; k < circuits.length; k++) {
-      const fx = circuits[k]!;
-      const t = BigInt(fx.threshold);
-      const max = (1n << BigInt(fx.width)) - 1n;
-      const values = [0n, max, t, t > 0n ? t - 1n : 0n, t < max ? t + 1n : max];
-      for (let i = 0; i < 4; i++) values.push(BigInt(Math.floor(Math.random() * Number(max + 1n))));
-      for (const v of values) {
-        const c = await commitClaim(ctx, { circuit: k });
-        await time.increaseTo(c.openTime);
-        await ctx.st.write.reveal([c.id, c.claim, c.salt]);
-        await ctx.metric.write.set([v]);
-        await time.increaseTo(c.claim.at);
-        await ctx.st.write.resolve([c.id]);
-        const st = (await ctx.st.read.getCall([c.id])).state;
-        expect(st, `${fx.op} ${t} @ ${v}`).to.equal(cmp(fx.op, v, t) ? S.Hit : S.Miss);
+    const max = (1n << 32n) - 1n;
+    const r32 = () => BigInt(Math.floor(Math.random() * 2 ** 32));
+    const cases: { raw: bigint; t: bigint; atMost: boolean; shift: number }[] = [];
+    for (const t of [0n, 1n, 5000n, max - 1n, max])
+      for (const d of [-1n, 0n, 1n]) {
+        const v = t + d;
+        if (v < 0n || v > max) continue;
+        cases.push({ raw: v, t, atMost: false, shift: 0 }, { raw: v, t, atMost: true, shift: 0 });
       }
+    for (let i = 0; i < 12; i++) {
+      const t = r32();
+      const v = i % 3 === 0 ? t : r32();
+      cases.push({ raw: v << 18n, t, atMost: i % 2 === 0, shift: 18 }); // token-amount style
+    }
+    for (const k of cases) {
+      const c = await commitClaim(ctx, { threshold: k.t, atMost: k.atMost, shift: k.shift });
+      await time.increaseTo(c.openTime);
+      await ctx.st.write.reveal([c.id, c.claim, c.salt]);
+      await ctx.metric.write.set([k.raw]);
+      await time.increaseTo(c.claim.at);
+      await ctx.st.write.resolve([c.id]);
+      const v = k.raw >> BigInt(k.shift);
+      const want = k.atMost ? v <= k.t : v >= k.t;
+      const st = (await ctx.st.read.getCall([c.id])).state;
+      expect(st, `${v} ${k.atMost ? '<=' : '>='} ${k.t}`).to.equal(want ? S.Hit : S.Miss);
     }
   });
 

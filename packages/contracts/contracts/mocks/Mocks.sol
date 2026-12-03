@@ -31,6 +31,10 @@ contract MockProcessor {
         return (c.nIn, c.nOut, c.nState, uint32(c.netlist.length / 7));
     }
 
+    function netlist(uint256 id) external view returns (bytes memory) {
+        return circuits[id].netlist;
+    }
+
     function eval(uint256 id, bytes calldata inputs) external view returns (bytes memory out) {
         Circuit storage c = circuits[id];
         require(c.nOut != 0, "no circuit");

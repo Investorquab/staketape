@@ -1,16 +1,8 @@
-// Compiles the verdict circuits the contract tests tape out on the mock processor.
+// Writes test/fixtures/ge32.json: the 32-bit `a >= b` verdict circuit the contract is bound to.
 import { writeFileSync } from 'node:fs';
-import { compileVerdict } from '@staketape/core';
+import { compileGe } from '@staketape/core';
 
-const rules = [
-  ['>=', 5000n, 16],
-  ['<', 100n, 8],
-  ['==', 42n, 8],
-  ['>', 0n, 1],
-];
-const out = rules.map(([op, t, w]) => {
-  const c = compileVerdict(op, t, w);
-  return { op, threshold: t.toString(), width: w, netlist: c.netlist, nIn: c.nIn, gateCount: c.gateCount };
-});
-writeFileSync(new URL('../test/fixtures/circuits.json', import.meta.url), JSON.stringify(out, null, 2) + '\n');
-console.log(out.map((c) => `${c.op}${c.threshold}/${c.width}: ${c.gateCount} gates`).join('\n'));
+const c = compileGe(32);
+const out = { width: 32, nIn: c.nIn, gateCount: c.gateCount, netlist: c.netlist };
+writeFileSync(new URL('../test/fixtures/ge32.json', import.meta.url), JSON.stringify(out) + '\n');
+console.log(`ge32: ${c.gateCount} gates, ${(c.netlist.length - 2) / 2} bytes`);

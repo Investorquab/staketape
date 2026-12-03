@@ -61,6 +61,48 @@ export function packValue(value: bigint, width: number): Uint8Array {
 }
 
 /**
+ * The general verdict circuit: `a >= b` for two unsigned `width`-bit inputs.
+ * Inputs 0..width-1 are `a`, inputs width..2*width-1 are `b`, both LSB first; one output.
+ *
+ * One tape-out of this circuit judges every claim of that width: the threshold is an input,
+ * not a constant. `value <= t` is the same circuit with the inputs swapped (`t >= value`),
+ * and `>` / `<` are `>= t+1` / `<= t-1`.
+ */
+export function compileGe(width: number): {
+  netlist: `0x${string}`;
+  nIn: number;
+  nOut: 1;
+  gateCount: number;
+  width: number;
+} {
+  if (width < 1 || width > 128) throw new Error('width must be 1..128');
+  // a >= b  <=>  a + ~b + 1 carries out of the top bit (no borrow in a - b).
+  // Ripple carry, LSB first, carry-in 1: c' = (x AND y) OR (c AND (x XOR y)), y = NOT b_i.
+  // In NAND: t = x⊼y, xor = (x⊼t)⊼(y⊼t), c' = t⊼(c⊼xor)  → 7 gates per bit with the NOT.
+  const b = new NandBuilder(2 * width);
+  let c = CONST1;
+  for (let i = 0; i < width; i++) {
+    const x = b.input(i);
+    const y = b.not(b.input(width + i));
+    const t = b.nand(x, y);
+    const xor = b.nand(b.nand(x, t), b.nand(y, t));
+    c = b.nand(t, b.nand(c, xor));
+  }
+  const fin = b.finish([c]);
+  return { netlist: fin.netlist, nIn: fin.nIn, nOut: 1, gateCount: fin.gateCount, width };
+}
+
+/** Pack the two operands of a `compileGe` circuit: `a` then `b`, each `width` bits LSB first. */
+export function packPair(a: bigint, b: bigint, width: number): Uint8Array {
+  const lim = 1n << BigInt(width);
+  if (a < 0n || b < 0n || a >= lim || b >= lim) throw new Error('operand does not fit width');
+  const bits: number[] = [];
+  for (let i = 0; i < width; i++) bits.push(Number((a >> BigInt(i)) & 1n));
+  for (let i = 0; i < width; i++) bits.push(Number((b >> BigInt(i)) & 1n));
+  return pack(bits);
+}
+
+/**
  * Compile an unsigned comparator `value OP threshold` into a verdict circuit.
  * Built by scanning bits from the most significant down, tracking "still equal so far"
  * and "greater so far" — O(width) gates.

@@ -1,12 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import {
   compileVerdict,
+  compileGe,
+  packPair,
   evaluateRule,
   packValue,
   COMPARE_OPS,
   type CompareOp,
 } from '../src/verdict.js';
-import { load, evalCombinational, unpack } from '../src/netlist.js';
+import { load, evalCombinational, unpack, hexToBytes } from '../src/netlist.js';
 
 /** Deterministic xorshift so the stress test is reproducible. */
 function rng(seed: number): () => number {
@@ -68,5 +70,35 @@ describe('verdict circuit cost (each gate burns one transistor at tape-out)', ()
   it('a 16-bit comparator stays under 100 gates after simplification', () => {
     for (const op of COMPARE_OPS)
       expect(compileVerdict(op, 12345n, 16).gateCount).toBeLessThan(100);
+  });
+});
+
+describe('compileGe: one circuit for every threshold', () => {
+  const run = (w: number, a: bigint, b: bigint) => {
+    const c = compileGe(w);
+    const circ = load(hexToBytes(c.netlist), c.nIn, 1);
+    return evalCombinational(circ, unpack(packPair(a, b, w), 2 * w))[0] === 1;
+  };
+  it('exhaustive for width 5 (all 1024 pairs)', () => {
+    for (let a = 0n; a < 32n; a++) for (let b = 0n; b < 32n; b++) expect(run(5, a, b)).toBe(a >= b);
+  });
+  it('random 64-bit pairs incl. edges', () => {
+    const max = (1n << 64n) - 1n;
+    const rnd = () => BigInt.asUintN(64, BigInt(Math.floor(Math.random() * 2 ** 53)) << 11n);
+    const pairs: [bigint, bigint][] = [
+      [0n, 0n],
+      [max, max],
+      [max, 0n],
+      [0n, max],
+      [max - 1n, max],
+    ];
+    for (let i = 0; i < 200; i++) {
+      const a = rnd();
+      pairs.push([a, rnd()], [a, a], [a, a + 1n > max ? 0n : a + 1n]);
+    }
+    for (const [a, b] of pairs) expect(run(64, a, b)).toBe(a >= b);
+  });
+  it('costs about 7 gates per bit', () => {
+    expect(compileGe(32).gateCount).toBeLessThanOrEqual(7 * 32 + 2);
   });
 });
