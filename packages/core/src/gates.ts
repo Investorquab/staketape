@@ -27,7 +27,38 @@ export class NandBuilder {
     return 2 + i;
   }
 
+  /** signal -> the signal it is the NOT of (only for gates built as NAND(x, x)). */
+  private readonly notOf = new Map<number, number>();
+  /** structural hashing: "min,max" -> existing NAND signal. */
+  private readonly memo = new Map<string, number>();
+
+  /**
+   * NAND with logic simplification, so circuits only pay for gates they need
+   * (every gate burns one transistor token at tape-out):
+   * constants fold, NOT(NOT x) = x, NAND(x, NOT x) = 1, and identical gates are reused.
+   */
   nand(a: number, b: number): number {
+    if (a === CONST0 || b === CONST0) return CONST1;
+    if (a === CONST1 && b === CONST1) return CONST0;
+    if (a === CONST1) return this.nand(b, b);
+    if (b === CONST1) return this.nand(a, a);
+    if (a === b) {
+      const inner = this.notOf.get(a);
+      if (inner !== undefined) return inner;
+    } else if (this.notOf.get(a) === b || this.notOf.get(b) === a) {
+      return CONST1;
+    }
+    const key = a < b ? `${a},${b}` : `${b},${a}`;
+    const hit = this.memo.get(key);
+    if (hit !== undefined) return hit;
+    const s = this.raw(a, b);
+    this.memo.set(key, s);
+    if (a === b) this.notOf.set(s, a);
+    return s;
+  }
+
+  /** Append a NAND gate unconditionally (no simplification). */
+  private raw(a: number, b: number): number {
     this.els.push({ op: NAND, ins: [a, b], cpu: '', cid: 0n, nOut: 1, firstOut: 0 });
     return this.next++;
   }
@@ -79,8 +110,9 @@ export class NandBuilder {
     gateCount: number;
   } {
     if (outputs.length < 1) throw new Error('need at least one output');
-    const nots = outputs.map((o) => this.not(o)); // append all first-nots
-    for (const n of nots) this.not(n); // then all second-nots: last nOut signals == outputs in order
+    // Raw gates on purpose: an output may be a constant or an input, and the buffers must exist.
+    const nots = outputs.map((o) => this.raw(o, o)); // append all first-nots
+    for (const n of nots) this.raw(n, n); // then all second-nots: last nOut signals == outputs in order
     const bytes = encode(this.els);
     return {
       netlist: bytesToHex(bytes) as `0x${string}`,

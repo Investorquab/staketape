@@ -63,3 +63,10 @@ describe('verdict circuit matches its rule', () => {
     }
   });
 });
+
+describe('verdict circuit cost (each gate burns one transistor at tape-out)', () => {
+  it('a 16-bit comparator stays under 100 gates after simplification', () => {
+    for (const op of COMPARE_OPS)
+      expect(compileVerdict(op, 12345n, 16).gateCount).toBeLessThan(100);
+  });
+});
