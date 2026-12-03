@@ -18,6 +18,8 @@ export const DEPLOYMENT = {
   circuitId: BigInt(deployment.circuitId),
   width: deployment.width,
   grace: BigInt(deployment.grace),
+  /** Seconds after the measurement time in which a hit can still be recorded; 0 = no limit (v1). */
+  judgeWindow: BigInt((deployment as { judgeWindow?: string }).judgeWindow ?? 0),
   netlistHash: deployment.netlistHash as `0x${string}`,
   factory: deployment.factory as Address,
   deployBlock: BigInt(deployment.deployBlock),

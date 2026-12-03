@@ -118,7 +118,9 @@ describe('phases and scoring', () => {
       claim: { ...PRESETS[0]!, shift: 0, atMost: false, threshold: 1n, at: 500n },
     };
     expect(phaseOf(rev, 400, 1000).kind).toBe('measuring');
-    expect(phaseOf(rev, 500, 1000).kind).toBe('resolvable');
+    expect(phaseOf(rev, 500, 1000, 0)).toEqual({ kind: 'resolvable', until: null });
+    expect(phaseOf(rev, 500, 1000, 60)).toEqual({ kind: 'resolvable', until: 560 });
+    expect(phaseOf(rev, 560, 1000, 60).kind).toBe('late');
     expect(phaseOf({ ...base, state: 'Hit' }, 0, 1000)).toEqual({ kind: 'final', outcome: 'Hit' });
   });
   it('forfeits count as misses; small samples rank lower', () => {

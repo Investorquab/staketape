@@ -14,6 +14,7 @@ import {
 import ge32 from './fixtures/ge32.json';
 
 const GRACE = 86400n;
+const WINDOW = 3600n;
 const BURN = '0x000000000000000000000000000000000000dEaD';
 const metricAbi = parseAbi(['function read() view returns (uint256)']);
 const READ = encodeFunctionData({ abi: metricAbi, functionName: 'read' });
@@ -93,6 +94,7 @@ async function setup() {
   const st = await hre.viem.deployContract('Staketape', [
     factory.address,
     GRACE,
+    WINDOW,
     proc.address,
     cid,
     keccak256(ge32.netlist as Hex),
@@ -227,6 +229,7 @@ describe('Staketape', () => {
       hre.viem.deployContract('Staketape', [
         ctx.factory.address,
         GRACE,
+        WINDOW,
         ctx.proc.address,
         ctx.cid,
         h,
@@ -238,6 +241,7 @@ describe('Staketape', () => {
       hre.viem.deployContract('Staketape', [
         ctx.factory.address,
         GRACE,
+        WINDOW,
         ctx.proc.address,
         ctx.cid,
         keccak256('0x00'),
@@ -249,6 +253,7 @@ describe('Staketape', () => {
       hre.viem.deployContract('Staketape', [
         ctx.factory.address,
         GRACE,
+        WINDOW,
         ctx.proc.address,
         ctx.cid,
         h,

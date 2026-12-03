@@ -13,6 +13,12 @@ contract MockProcessor {
     }
     mapping(uint256 => Circuit) internal circuits;
     uint256 public nextId = 1;
+    /// @dev Extra loop iterations per eval, to model an expensive processor in gas tests.
+    uint256 public burn;
+
+    function setBurn(uint256 n) external {
+        burn = n;
+    }
 
     function tapeout(bytes calldata netlist, uint32 nIn, uint32 nOut) external returns (uint256 id) {
         require(netlist.length % 7 == 0, "NAND-only mock");
@@ -39,6 +45,7 @@ contract MockProcessor {
         Circuit storage c = circuits[id];
         require(c.nOut != 0, "no circuit");
         require(c.nState == 0, "has latch: use step");
+        for (uint256 k = burn; k > 0; k--) {}
         bytes memory nl = c.netlist;
         uint256 nGates = nl.length / 7;
         uint256 nSig = 2 + c.nIn + nGates;

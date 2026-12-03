@@ -13,6 +13,11 @@ export const staketapeAbi = [
         type: 'uint64',
       },
       {
+        internalType: 'uint64',
+        name: 'judgeWindow_',
+        type: 'uint64',
+      },
+      {
         internalType: 'contract ITapeOutProcessor',
         name: 'processor_',
         type: 'address',
@@ -69,6 +74,11 @@ export const staketapeAbi = [
   {
     inputs: [],
     name: 'NothingToWithdraw',
+    type: 'error',
+  },
+  {
+    inputs: [],
+    name: 'OutOfGas',
     type: 'error',
   },
   {
@@ -547,6 +557,19 @@ export const staketapeAbi = [
         internalType: 'bytes32',
         name: '',
         type: 'bytes32',
+      },
+    ],
+    stateMutability: 'view',
+    type: 'function',
+  },
+  {
+    inputs: [],
+    name: 'judgeWindow',
+    outputs: [
+      {
+        internalType: 'uint64',
+        name: '',
+        type: 'uint64',
       },
     ],
     stateMutability: 'view',

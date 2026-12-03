@@ -30,6 +30,9 @@ interface ITapeOutFactory {
  * on-chain, so anyone can recompile it and confirm the rule. Nobody, including this
  * contract's deployer, decides an outcome.
  *
+ * The verdict must be triggered within `judgeWindow` of the measurement time. A call judged
+ * later can only count as a miss, so nobody gains by waiting for the number to move.
+ *
  * - Hit: the stake becomes withdrawable again.
  * - Miss: the stake is burned.
  * - Not revealed within the grace period: forfeited, the stake is burned.
@@ -97,6 +100,8 @@ contract Staketape {
     ITapeOutFactory public immutable factory;
     /// @notice After the open time, how long the caller has to reveal.
     uint64 public immutable grace;
+    /// @notice After the measurement time, how long a Hit can still be recorded.
+    uint64 public immutable judgeWindow;
     /// @notice The verdict circuit: a TapeOut circuit computing `a >= b` on two `width`-bit inputs.
     ITapeOutProcessor public immutable processor;
     uint256 public immutable circuitId;
@@ -151,10 +156,12 @@ contract Staketape {
     error TooEarly();
     error NothingToWithdraw();
     error TransferFailed();
+    error OutOfGas();
 
     constructor(
         ITapeOutFactory factory_,
         uint64 grace_,
+        uint64 judgeWindow_,
         ITapeOutProcessor processor_,
         uint256 circuitId_,
         bytes32 netlistHash_
@@ -165,6 +172,7 @@ contract Staketape {
         if (keccak256(processor_.netlist(circuitId_)) != netlistHash_) revert BadCircuit();
         factory = factory_;
         grace = grace_;
+        judgeWindow = judgeWindow_;
         processor = processor_;
         circuitId = circuitId_;
         width = nIn / 2;
@@ -266,10 +274,18 @@ contract Staketape {
             bytes memory inputs = c.atMost
                 ? _pack(c.threshold, value, width) // threshold >= value
                 : _pack(value, c.threshold, width); // value >= threshold
+            uint256 g = gasleft();
             try processor.eval(circuitId, inputs) returns (bytes memory out) {
                 if (out.length > 0) outcome = (uint8(out[0]) & 1) == 1 ? State.Hit : State.Miss;
-            } catch {}
+            } catch {
+                // A failure that left almost no gas was caused by the caller's gas limit, not by
+                // the circuit: refuse it rather than record a Void.
+                if (gasleft() <= g / 63) revert OutOfGas();
+            }
         }
+        // Too late: whoever waited cannot pick the moment a number happens to look right.
+        if (outcome == State.Hit && block.timestamp >= uint256(c.at) + judgeWindow)
+            outcome = State.Miss;
 
         k.state = outcome;
         resolutions[id] = Resolution(value, uint64(block.timestamp));
@@ -328,6 +344,8 @@ contract Staketape {
 
     /// @dev Read the metric with a gas cap. Unknown when the call fails or returns < 32 bytes.
     function _measure(address target, bytes memory data) internal view returns (bool, uint256) {
+        // Forward the full cap, so the caller's gas limit cannot make the metric fail.
+        if (gasleft() < (METRIC_GAS * 64) / 63 + 5_000) revert OutOfGas();
         (bool ok, bytes memory ret) = target.staticcall{gas: METRIC_GAS}(data);
         if (!ok || ret.length < 32) return (false, 0);
         return (true, abi.decode(ret, (uint256)));

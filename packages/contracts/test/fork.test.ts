@@ -113,7 +113,7 @@ const factoryAbi = parseAbi(['function cpuCount() view returns (uint256)']);
     // 3. deploy Staketape bound to it (constructor re-checks isCPU, shape and netlist hash)
     const st = await hre.viem.deployContract(
       'Staketape',
-      [FACTORY, 86400n, PROC, id, keccak256(ge32.netlist as Hex)],
+      [FACTORY, 86400n, 3600n, PROC, id, keccak256(ge32.netlist as Hex)],
       { client: { wallet: w }, ...GAS },
     );
 

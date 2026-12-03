@@ -37,10 +37,16 @@ export type Phase =
   | { kind: 'revealable'; until: number }
   | { kind: 'forfeitable' }
   | { kind: 'measuring'; at: number }
-  | { kind: 'resolvable' }
+  | { kind: 'resolvable'; until: number | null }
+  | { kind: 'late' }
   | { kind: 'final'; outcome: 'Hit' | 'Miss' | 'Forfeited' | 'Void' };
 
-export function phaseOf(c: CallView, now: number, grace = Number(DEPLOYMENT.grace)): Phase {
+export function phaseOf(
+  c: CallView,
+  now: number,
+  grace = Number(DEPLOYMENT.grace),
+  judgeWindow = Number(DEPLOYMENT.judgeWindow),
+): Phase {
   if (c.state === 'Hit' || c.state === 'Miss' || c.state === 'Forfeited' || c.state === 'Void')
     return { kind: 'final', outcome: c.state };
   if (c.state === 'Committed') {
@@ -49,7 +55,12 @@ export function phaseOf(c: CallView, now: number, grace = Number(DEPLOYMENT.grac
     return { kind: 'forfeitable' };
   }
   const at = Number(c.claim!.at);
-  return now < at ? { kind: 'measuring', at } : { kind: 'resolvable' };
+  if (now < at) return { kind: 'measuring', at };
+  if (judgeWindow === 0) return { kind: 'resolvable', until: null };
+  // After the judging window a verdict can only record a miss.
+  return now < at + judgeWindow
+    ? { kind: 'resolvable', until: at + judgeWindow }
+    : { kind: 'late' };
 }
 
 const st = { address: DEPLOYMENT.staketape, abi: staketapeAbi } as const;
@@ -185,6 +196,30 @@ export async function recheck(pub: PublicClient, c: Claim, measured: bigint) {
     args: [DEPLOYMENT.circuitId, toHex(packPair(a, b, DEPLOYMENT.width))],
   });
   return (parseInt(out.slice(2, 4), 16) & 1) === 1 ? ('hit' as const) : ('miss' as const);
+}
+
+/**
+ * The metric's value in the block where the call was sealed, from X Layer's history. Shows how
+ * far the caller actually predicted. Null if the node has no history for that block.
+ */
+export async function readSealedValue(pub: PublicClient, c: CallView): Promise<bigint | null> {
+  if (!c.claim) return null;
+  try {
+    // The node caps log queries at 100 blocks, so find the sealing block by its timestamp.
+    let lo = DEPLOYMENT.deployBlock;
+    let hi = await pub.getBlockNumber();
+    while (lo < hi) {
+      const mid = (lo + hi) / 2n;
+      const b = await pub.getBlock({ blockNumber: mid });
+      if (Number(b.timestamp) < c.committedAt) lo = mid + 1n;
+      else hi = mid;
+    }
+    const r = await pub.call({ to: c.claim.target, data: c.claim.data, blockNumber: lo });
+    if (!r.data || r.data.length < 66) return null;
+    return BigInt(r.data.slice(0, 66));
+  } catch {
+    return null;
+  }
 }
 
 /** Read a metric right now (what `resolve` would measure). */
