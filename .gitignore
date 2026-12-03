@@ -25,3 +25,4 @@ coverage/
 packages/contracts/artifacts/
 packages/contracts/cache/
 packages/contracts/typechain-types/
+apps/web/dist/

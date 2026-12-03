@@ -1,0 +1,169 @@
+import { accuracy, DEPLOYMENT, encodeRule, PRESETS, type CallView } from '@staketape/sdk';
+import type { Board as BoardData } from '../lib/data';
+import {
+  Addr,
+  describeClaim,
+  okb,
+  StatusBadge,
+  useWallet,
+  VerdictStrip,
+} from '../components/parts';
+
+export function CallRows({ calls, now }: { calls: CallView[]; now: number }) {
+  const { address } = useWallet();
+  if (calls.length === 0)
+    return (
+      <p className="empty">
+        No calls yet. <a href="#/new">Make the first one.</a>
+      </p>
+    );
+  return (
+    <ol className="ledger" reversed>
+      {calls.map((c) => (
+        <li key={c.id}>
+          <a className="ledger-main" href={`#/call/${c.id}`}>
+            <span className="ledger-id mono">#{c.id}</span>
+            <span className="ledger-claim">
+              {c.claim ? describeClaim(c.claim).text : 'Sealed claim, hidden until its open time'}
+            </span>
+          </a>
+          <span className="ledger-meta">
+            <Addr a={c.caller} you={address} />
+            <span>{okb(c.stake)} staked</span>
+            <StatusBadge call={c} now={now} />
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** A worked example for the hero when nothing has been judged yet. */
+const EXAMPLE = { ...PRESETS[0]!, ...encodeRule('>=', 478n), at: 0n };
+
+export function Board({ data }: { data: BoardData | null }) {
+  const { address } = useWallet();
+  const judged = data?.calls.find((c) => c.claim && c.measured !== null && c.state !== 'Void');
+  return (
+    <>
+      <section className="hero">
+        <h1>Calls you can't take back.</h1>
+        <p className="lede">
+          Seal a market call on X Layer with OKB behind it. When it's due, a TapeOut circuit reads
+          the number from the chain and decides. Right, and your stake comes back. Wrong or hidden,
+          and it burns. Every call stays on your record.
+        </p>
+        <div className="hero-actions">
+          <a className="button primary" href="#/new">
+            Make a call
+          </a>
+          <a className="button" href="#/circuit">
+            Check the circuit yourself
+          </a>
+        </div>
+        <div className="hero-strip">
+          {judged?.claim ? (
+            <>
+              <p className="strip-caption">
+                Latest verdict, <a href={`#/call/${judged.id}`}>call #{judged.id}</a>:{' '}
+                {describeClaim(judged.claim).text}
+              </p>
+              <VerdictStrip
+                claim={judged.claim}
+                measured={judged.measured}
+                outcome={judged.state === 'Hit' ? 'hit' : 'miss'}
+              />
+            </>
+          ) : (
+            <>
+              <p className="strip-caption">
+                Example: "TapeOut has at least 478 processors", measured at 478.
+              </p>
+              <VerdictStrip claim={EXAMPLE} measured={478n} outcome="hit" />
+            </>
+          )}
+        </div>
+      </section>
+
+      <div className="columns">
+        <div>
+          <section aria-labelledby="board-h">
+            <h2 id="board-h">Track records</h2>
+            {!data ? (
+              <p className="empty">Reading X Layer…</p>
+            ) : data.records.length === 0 ? (
+              <p className="empty">Nobody has a record yet.</p>
+            ) : (
+              <div className="table-wrap">
+                <table className="records">
+                  <thead>
+                    <tr>
+                      <th scope="col">Caller</th>
+                      <th scope="col">Held</th>
+                      <th scope="col">Failed</th>
+                      <th scope="col">Never revealed</th>
+                      <th scope="col">Accuracy</th>
+                      <th scope="col">Staked</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.records.map((r) => {
+                      const acc = accuracy(r);
+                      return (
+                        <tr key={r.caller}>
+                          <td>
+                            <Addr a={r.caller} you={address} />
+                          </td>
+                          <td className="num">{r.hits}</td>
+                          <td className="num">{r.misses}</td>
+                          <td className="num">{r.forfeits}</td>
+                          <td className="num">
+                            {acc === null ? 'pending' : `${Math.round(acc * 100)}%`}
+                          </td>
+                          <td className="num">{okb(r.staked)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          <section aria-labelledby="calls-h">
+            <h2 id="calls-h">Calls</h2>
+            {data ? (
+              <CallRows calls={data.calls} now={data.now} />
+            ) : (
+              <p className="empty">Reading X Layer…</p>
+            )}
+          </section>
+        </div>
+
+        <aside className="side">
+          <h2>How a call works</h2>
+          <ol className="steps">
+            <li>
+              <strong>Seal.</strong> You post a hash of your claim and lock a stake. Nobody can read
+              the claim, and you can't change it.
+            </li>
+            <li>
+              <strong>Reveal.</strong> From the open time you have {Number(DEPLOYMENT.grace) / 3600}{' '}
+              hours to publish the claim. Miss the window and the stake burns, so hiding a bad call
+              costs as much as losing it.
+            </li>
+            <li>
+              <strong>Judge.</strong> After the measurement time anyone can trigger the verdict. The
+              contract reads the metric and asks TapeOut circuit #{DEPLOYMENT.circuitId.toString()}.
+              No person decides.
+            </li>
+          </ol>
+          <p className="fine">
+            Ranking counts never-revealed calls as failures and discounts short records, so a lucky
+            single call doesn't top the board.
+          </p>
+        </aside>
+      </div>
+    </>
+  );
+}
