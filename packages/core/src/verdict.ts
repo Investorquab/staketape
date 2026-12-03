@@ -105,7 +105,7 @@ export function packPair(a: bigint, b: bigint, width: number): Uint8Array {
 /**
  * Compile an unsigned comparator `value OP threshold` into a verdict circuit.
  * Built by scanning bits from the most significant down, tracking "still equal so far"
- * and "greater so far" — O(width) gates.
+ * and "greater so far": O(width) gates.
  */
 export function compileVerdict(op: CompareOp, threshold: bigint, width: number): VerdictCircuit {
   if (width < 1 || width > 256) throw new Error('width must be 1..256');
