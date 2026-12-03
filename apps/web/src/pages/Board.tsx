@@ -1,5 +1,6 @@
 import { accuracy, DEPLOYMENT, type CallView } from '@staketape/sdk';
 import { Arrow } from '../components/icons';
+import { demoNote } from '../lib/known';
 import type { Board as BoardData } from '../lib/data';
 import {
   Addr,
@@ -26,6 +27,7 @@ export function CallRows({ calls, now }: { calls: CallView[]; now: number }) {
             <span className="ledger-id mono">#{c.id}</span>
             <span className="ledger-claim">
               {c.claim ? describeClaim(c.claim).text : 'Sealed claim, hidden until its open time'}
+              {demoNote(c.id) && <span className="ledger-note">{demoNote(c.id)}</span>}
             </span>
           </a>
           <span className="ledger-meta">
@@ -56,6 +58,13 @@ export function Board({ data }: { data: BoardData | null }) {
           Make a call <Arrow />
         </a>
       </div>
+
+      <p className="open-note">
+        <strong>Open to everyone.</strong> Connect a wallet and seal a call: it lands on this board
+        with a public record, exactly like these. Addresses tagged "demo" belong to the Staketape
+        team, which made calls with real OKB to show every outcome live: held, failed, and never
+        revealed.
+      </p>
 
       <dl className="stats">
         <div className="stat">

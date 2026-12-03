@@ -10,6 +10,7 @@ import {
   type Metric,
 } from '@staketape/sdk';
 import { relTime, short } from '../lib/data';
+import { knownCaller } from '../lib/known';
 
 // ---------------------------------------------------------------- wallet context
 
@@ -159,10 +160,14 @@ export const okb = (wei: bigint) => `${formatUnits(wei, 18, 5)} OKB`;
 
 export function Addr({ a, you }: { a: string; you?: string | null }) {
   const mine = you && a.toLowerCase() === you.toLowerCase();
+  const label = knownCaller(a);
   return (
-    <a className="mono addr" href={`#/caller/${a}`} title={a}>
-      {short(a)}
-      {mine ? ' (you)' : ''}
-    </a>
+    <span className="addr-wrap">
+      <a className="mono addr" href={`#/caller/${a}`} title={a}>
+        {short(a)}
+        {mine ? ' (you)' : ''}
+      </a>
+      {label && <span className="tag">{label}</span>}
+    </span>
   );
 }

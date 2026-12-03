@@ -110,7 +110,9 @@ export async function readCalls(pub: PublicClient): Promise<CallView[]> {
             at: c.at,
           }
         : null,
-      measured: resolved ? measured : null,
+      // The contract stores the value after the shift; scale it back to the metric's units
+      // (exact to 2^shift, which is the precision the circuit judged at).
+      measured: resolved ? measured << BigInt(c.shift) : null,
       measuredAt: resolved ? Number(measuredAt) : null,
     };
   });
@@ -202,24 +204,57 @@ export async function recheck(pub: PublicClient, c: Claim, measured: bigint) {
  * The metric's value in the block where the call was sealed, from X Layer's history. Shows how
  * far the caller actually predicted. Null if the node has no history for that block.
  */
+/** The first block at or after timestamp `ts` (seconds), searching from the deployment. */
+async function blockAt(pub: PublicClient, ts: number): Promise<bigint> {
+  let lo = DEPLOYMENT.deployBlock;
+  let hi = await pub.getBlockNumber();
+  while (lo < hi) {
+    const mid = (lo + hi) / 2n;
+    const b = await pub.getBlock({ blockNumber: mid });
+    if (Number(b.timestamp) < ts) lo = mid + 1n;
+    else hi = mid;
+  }
+  return lo;
+}
+
 export async function readSealedValue(pub: PublicClient, c: CallView): Promise<bigint | null> {
   if (!c.claim) return null;
   try {
     // The node caps log queries at 100 blocks, so find the sealing block by its timestamp.
-    let lo = DEPLOYMENT.deployBlock;
-    let hi = await pub.getBlockNumber();
-    while (lo < hi) {
-      const mid = (lo + hi) / 2n;
-      const b = await pub.getBlock({ blockNumber: mid });
-      if (Number(b.timestamp) < c.committedAt) lo = mid + 1n;
-      else hi = mid;
-    }
-    const r = await pub.call({ to: c.claim.target, data: c.claim.data, blockNumber: lo });
+    const block = await blockAt(pub, c.committedAt);
+    const r = await pub.call({ to: c.claim.target, data: c.claim.data, blockNumber: block });
     if (!r.data || r.data.length < 66) return null;
     return BigInt(r.data.slice(0, 66));
   } catch {
     return null;
   }
+}
+
+/** Transaction hashes that sealed and judged a call, for links to the explorer. */
+export async function readCallTxs(
+  pub: PublicClient,
+  c: CallView,
+): Promise<{ sealed: Hex | null; judged: Hex | null }> {
+  const find = async (ts: number, eventName: 'Committed' | 'Resolved') => {
+    try {
+      const from = await blockAt(pub, ts);
+      const logs = await pub.getContractEvents({
+        ...st,
+        eventName,
+        args: { id: BigInt(c.id) },
+        fromBlock: from,
+        toBlock: from + 30n,
+      });
+      return logs[0]?.transactionHash ?? null;
+    } catch {
+      return null;
+    }
+  };
+  const [sealed, judged] = await Promise.all([
+    find(c.committedAt, 'Committed'),
+    c.measuredAt === null ? Promise.resolve(null) : find(c.measuredAt, 'Resolved'),
+  ]);
+  return { sealed, judged };
 }
 
 /** Read a metric right now (what `resolve` would measure). */

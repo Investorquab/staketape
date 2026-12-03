@@ -18,7 +18,12 @@ const erc721 = parseAbi(['function ownerOf(uint256) view returns (address)']);
 for (const id of [1n, 2n, 1400n, 1420n]) {
   let owner;
   try {
-    owner = await pub.readContract({ address: P, abi: erc721, functionName: 'ownerOf', args: [id] });
+    owner = await pub.readContract({
+      address: P,
+      abi: erc721,
+      functionName: 'ownerOf',
+      args: [id],
+    });
   } catch (e) {
     console.log(`#${id} ownerOf ERR`, e.shortMessage);
     continue;
@@ -33,8 +38,15 @@ for (const id of [1n, 2n, 1400n, 1420n]) {
       args: [P, id, to, '0x' + '00'.repeat(32), '0x01'],
       account: owner,
     });
-    console.log(`#${id} owner=${owner.slice(0, 10)} (contract:${!!code}) send SIM OK -> index`, r.result);
+    console.log(
+      `#${id} owner=${owner.slice(0, 10)} (contract:${!!code}) send SIM OK -> index`,
+      r.result,
+    );
   } catch (e) {
-    console.log(`#${id} owner=${owner.slice(0, 10)} (contract:${!!code}) send SIM REVERT:`, (e.shortMessage ?? '').split('\n')[0], e.cause?.data ?? '');
+    console.log(
+      `#${id} owner=${owner.slice(0, 10)} (contract:${!!code}) send SIM REVERT:`,
+      (e.shortMessage ?? '').split('\n')[0],
+      e.cause?.data ?? '',
+    );
   }
 }

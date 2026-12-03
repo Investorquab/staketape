@@ -5,13 +5,16 @@ import {
   formatUnits,
   phaseOf,
   readMetric,
+  readCallTxs,
   readSealedValue,
+  explorerTx,
   recheck,
   type CallView,
 } from '@staketape/sdk';
 import { dateTime, relTime, type Board } from '../lib/data';
 import { pub } from '../lib/wallet';
 import { secretFor } from '../lib/secrets';
+import { demoNote } from '../lib/known';
 import { errorText, forfeitCall, resolveCall, revealCall } from '../lib/actions';
 import {
   Addr,
@@ -51,6 +54,17 @@ function CallDetail({ call, now, reload }: { call: CallView; now: number; reload
   const secret = secretFor(call.commitHash);
   const desc = call.claim ? describeClaim(call.claim) : null;
   const [sealedValue, setSealedValue] = useState<bigint | null>(null);
+  const [txs, setTxs] = useState<{ sealed: string | null; judged: string | null } | null>(null);
+  useEffect(() => {
+    let live = true;
+    readCallTxs(pub, call).then(
+      (t) => live && setTxs(t),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [call]);
   useEffect(() => {
     let live = true;
     readSealedValue(pub, call).then(
@@ -122,6 +136,7 @@ function CallDetail({ call, now, reload }: { call: CallView; now: number; reload
         <StatusBadge call={call} now={now} />
       </p>
 
+      {demoNote(call.id) && <p className="note">{demoNote(call.id)}</p>}
       {selfControlled && (
         <p className="warning">
           This call reads a balance of the caller's own address. The caller can move that number
@@ -163,6 +178,28 @@ function CallDetail({ call, now, reload }: { call: CallView; now: number; reload
           <dd>{okb(call.stake)}</dd>
           <dt>Sealed</dt>
           <dd>{dateTime(call.committedAt)}</dd>
+          {txs?.sealed && (
+            <>
+              <dt>Sealed in</dt>
+              <dd>
+                <a className="mono" href={explorerTx(txs.sealed)} target="_blank" rel="noreferrer">
+                  {txs.sealed.slice(0, 18)}…
+                </a>{' '}
+                on OKLink
+              </dd>
+            </>
+          )}
+          {txs?.judged && (
+            <>
+              <dt>Judged in</dt>
+              <dd>
+                <a className="mono" href={explorerTx(txs.judged)} target="_blank" rel="noreferrer">
+                  {txs.judged.slice(0, 18)}…
+                </a>{' '}
+                on OKLink
+              </dd>
+            </>
+          )}
           <dt>Commitment hash</dt>
           <dd className="mono wrap">{call.commitHash}</dd>
           <dt>Open time</dt>

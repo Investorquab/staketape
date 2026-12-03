@@ -22,7 +22,15 @@ const show = (label, r) => console.log(label.padEnd(18), typeof r === 'bigint' ?
 const P = '0x69f663931209096037474d7c20402232e5c762ca';
 const OPENER = '0x536adD8F30f03b69f6fbF29d425A816A0dC50106';
 show('opener FEE', await tryRead(OPENER, 'function FEE() view returns (uint256)', 'FEE'));
-for (const fn of ['TAPEOUT_FEE', 'tapeoutFee', 'MINT_FEE', 'mintFee', 'mintPrice', 'price', 'FEE']) {
+for (const fn of [
+  'TAPEOUT_FEE',
+  'tapeoutFee',
+  'MINT_FEE',
+  'mintFee',
+  'mintPrice',
+  'price',
+  'FEE',
+]) {
   show(`#265 ${fn}`, await tryRead(P, `function ${fn}() view returns (uint256)`, fn));
 }
 for (const fn of ['transistors', 'token', 'TRANSISTOR', 'factory']) {

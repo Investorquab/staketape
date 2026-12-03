@@ -1497,3 +1497,39 @@ input[type='datetime-local'] {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ------------------------------------------------ labels */
+.addr-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+.tag {
+  font-size: 0.72rem;
+  font-weight: 500;
+  padding: 0.12rem 0.5rem;
+  border-radius: 6px;
+  border: 1px solid rgba(124, 196, 255, 0.35);
+  color: var(--focus);
+  white-space: nowrap;
+}
+.ledger-note {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.open-note {
+  margin: -0.5rem 0 2rem;
+  padding: 0.9rem 1.1rem;
+  border-radius: 12px;
+  border: 1px solid rgba(124, 196, 255, 0.25);
+  background: rgba(124, 196, 255, 0.06);
+  color: var(--text-2);
+  max-width: none;
+}
+.open-note strong {
+  color: var(--text);
+}

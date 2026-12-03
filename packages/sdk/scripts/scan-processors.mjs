@@ -43,7 +43,9 @@ for (let s = 0n; s < n; s += BigInt(CH)) {
   for (let i = s; i < s + BigInt(CH) && i < n; i++) idx.push(i);
   const cpus = await Promise.all(
     idx.map((i) =>
-      pub.readContract({ address: FACTORY, abi: fAbi, functionName: 'cpuAt', args: [i] }).catch(() => null),
+      pub
+        .readContract({ address: FACTORY, abi: fAbi, functionName: 'cpuAt', args: [i] })
+        .catch(() => null),
     ),
   );
   if (cpus.every((c) => c === null)) break;

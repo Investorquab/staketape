@@ -61,16 +61,61 @@ if (mode === 'post') {
   const weth = PRESETS.find((p) => p.id === 'supply-weth');
   // Real predictions: processors grew about 4 a day this week; WETH supply is 308 today.
   const at = Number(process.env.MEASURE_AT ?? Date.UTC(2026, 11, 4, 16, 0) / 1000);
-  const plans = [
-    { m: procs, rule: encodeRule('>=', 482n), open: now + 240, at, text: 'at least 482' },
-    {
-      m: weth,
-      rule: encodeRule('<=', parseUnits('330', 18)),
-      open: now + 240,
-      at,
-      text: 'at most 330',
-    },
-  ];
+  const P = (id) => PRESETS.find((p) => p.id === id);
+  const soon = now + Number(process.env.MEASURE_IN ?? 3000); // short calls, judged the same day
+  const open = now + 240;
+  const PLANS = {
+    // the first two v2 calls: real predictions measured the next day
+    tomorrow: [
+      { m: procs, rule: encodeRule('>=', 482n), open, at, text: 'at least 482' },
+      { m: weth, rule: encodeRule('<=', parseUnits('330', 18)), open, at, text: 'at most 330' },
+    ],
+    // team wallet: one that should hold, one wrong on purpose, one never revealed on purpose
+    'team-today': [
+      {
+        m: P('supply-usdt'),
+        rule: encodeRule('>=', parseUnits('3000000', 6)),
+        open,
+        at: soon,
+        text: 'at least 3,000,000',
+      },
+      {
+        m: P('supply-wokb'),
+        rule: encodeRule('<=', parseUnits('250000', 18)),
+        open,
+        at: soon,
+        text: 'at most 250,000',
+      },
+      {
+        m: procs,
+        rule: encodeRule('>=', 479n),
+        open,
+        at: soon,
+        text: 'at least 479',
+        noReveal: true,
+      },
+    ],
+    // a second caller
+    'b-today': [
+      { m: procs, rule: encodeRule('>=', 480n), open, at: soon, text: 'at least 480' },
+      {
+        m: P('supply-usdc'),
+        rule: encodeRule('>=', parseUnits('750000', 6)),
+        open,
+        at: soon,
+        text: 'at least 750,000',
+      },
+      {
+        m: weth,
+        rule: encodeRule('>=', parseUnits('300', 18)),
+        open,
+        at: soon,
+        text: 'at least 300',
+      },
+    ],
+  };
+  const plans = PLANS[process.env.PLAN ?? 'tomorrow'];
+  if (!plans) throw new Error(`unknown PLAN; one of ${Object.keys(PLANS).join(', ')}`);
   for (const p of plans) {
     const claim = {
       target: p.m.target,
@@ -88,6 +133,8 @@ if (mode === 'post') {
       salt,
       label: `${p.m.label} ${p.text}`,
       contract: DEPLOYMENT.staketape,
+      caller: account.address,
+      noReveal: !!p.noReveal,
     };
     secrets.push(entry);
     save(secrets); // before sending
@@ -112,7 +159,11 @@ if (mode === 'post') {
     if (c.caller.toLowerCase() !== account.address.toLowerCase()) continue;
     const ph = phaseOf(c, now);
     const s = secrets.find((x) => x.commitHash.toLowerCase() === c.commitHash.toLowerCase());
-    if (ph.kind === 'revealable' && s) {
+    if (ph.kind === 'revealable' && s?.noReveal)
+      console.log(`  #${c.id}: left unrevealed on purpose`);
+    else if (ph.kind === 'forfeitable') {
+      await send(`forfeit #${c.id}`, { functionName: 'forfeit', args: [BigInt(c.id)] });
+    } else if (ph.kind === 'revealable' && s) {
       const claim = { ...s.claim, threshold: BigInt(s.claim.threshold), at: BigInt(s.claim.at) };
       await send(`reveal #${c.id}`, {
         functionName: 'reveal',
