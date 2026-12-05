@@ -16,7 +16,7 @@ const NOTES: Record<string, Record<number, string>> = {
     1: 'Demo, a real prediction in the other direction (at most).',
     2: 'Demo: expected to hold, to show a stake coming back.',
     3: 'Demo: wrong on purpose, to show a stake burning.',
-    4: 'Demo: never revealed on purpose, to show a forfeit. Forfeitable from 5 Dec.',
+    4: 'Demo: never revealed on purpose, to show a forfeit. The stake was burned on 5 Dec.',
     5: 'Demo, a real prediction: processors went from 479 when sealed to 481.',
     6: 'Demo: expected to hold.',
     7: 'Demo: expected to hold.',

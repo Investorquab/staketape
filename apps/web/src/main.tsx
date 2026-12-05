@@ -48,7 +48,7 @@ function App() {
   let body;
   if (landing) body = <Landing data={data} />;
   else if (page === 'call' && arg !== undefined)
-    body = <CallPage id={Number(arg)} data={data} reload={reload} />;
+    body = <CallPage key={arg} id={Number(arg)} data={data} reload={reload} />;
   else if (page === 'new') body = <NewCall />;
   else if (page === 'me') body = <MyCalls data={data} reload={reload} />;
   else if (page === 'caller' && arg) body = <CallerPage addr={arg} data={data} />;
